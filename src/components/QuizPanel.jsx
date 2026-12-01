@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { cardShortcutIndex, confirmShortcut, cancelShortcut } from '../game/combatShortcuts.js';
 import { cardRoleTone } from '../game/cardPreview.js';
-import { QUIZ_TYPES, isCorrectAnswer, questionById } from '../game/quiz.js';
+import { QUIZ_TYPES, choicePrompt, isCorrectAnswer, questionById } from '../game/quiz.js';
 import { MAX_TERM_LENGTH } from '../game/wordbooks.js';
 import GameIcon from './ui/GameIcon.jsx';
 
@@ -124,7 +124,7 @@ export default function QuizPanel({
     <div className="quiz-content">
       <div className="quiz-question">
         {!compact && <p id="quiz-type" className="quiz-type">{quizTypeLabel}</p>}
-        <h3 id="quiz-heading"><span lang={typing && !feedback ? undefined : 'en'}>{typing && !feedback ? source.word.meaning : source.word.term}</span></h3>
+        <h3 id="quiz-heading"><span lang={typing && !feedback ? undefined : 'en'}>{typing && !feedback ? source.word.meaning : choicePrompt(source)}</span></h3>
         {(!compact || !feedback) && <p className="quiz-instruction">{typing ? '이 뜻에 해당하는 영단어를 입력하세요.' : INSTRUCTIONS[source.type]}</p>}
         {source.type !== 'meaning' && (!compact || !feedback) && <p className="quiz-context"><span>뜻</span> {source.word.meaning}</p>}
       </div>

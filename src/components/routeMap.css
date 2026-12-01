@@ -268,3 +268,25 @@
 @media (prefers-reduced-motion: reduce) { .route-map.is-3d .route-node .route-node-label { animation: none; } }
 .app[data-background-motion="off"] .route-map.is-3d .route-node .route-node-label,
 .app[data-background-motion="reduced"] .route-map.is-3d .route-node .route-node-label { animation: none; }
+
+.route-mini-plot > svg { pointer-events: none; }
+.route-mini-plot .route-mini-node svg { position: static; }
+.route-mini-edge.edge-traveled { stroke: #c59a60; }
+.route-mini-edge.is-branch { stroke: #ffc377; stroke-width: 3; }
+.route-mini-edge.edge-next.is-branch { stroke: #ffe2ab; stroke-width: 4; }
+.route-mini-node.is-branch { border-color: #d49e60; }
+.route-expand { position: absolute; inset: 0; width: 100%; display: flex; align-items: flex-start; justify-content: flex-end;
+  padding: 3px 9px; border: 0; color: #ffd19a; background: transparent; font: inherit; font-size: 11px; cursor: pointer; }
+.route-expand:focus-visible { outline: 2px solid #ffce82; outline-offset: -3px; }
+.route-mini.is-expanded { width: min(100%, 960px); flex: 1; min-height: 0; height: auto; margin-inline: auto;
+  background: radial-gradient(ellipse at top, #352337, #191220 75%); container-type: size; }
+.route-mini.is-expanded .route-mini-title { top: 10px; left: 15px; color: #ffdaa3; font-size: 15px; }
+.is-expanded .route-mini-plot { inset: 32px 4% 0 7%; }
+.route-level { position: absolute; left: -3%; transform: translateY(-50%); font-size: 12px; color: #b9a9c0; }
+.is-expanded .route-mini-node { display: inline-flex; justify-content: center; align-items: center; gap: 5px; width: max-content;
+  height: clamp(20px, 5.8cqh, 40px); max-width: 30%; padding: 0 clamp(4px, 1cqw, 12px); border-radius: 7px; font: inherit;
+  font-size: clamp(10px, 2.6cqh, 14px); white-space: nowrap; }
+.is-expanded .route-mini-node svg { width: 1.1em; height: 1.1em; flex-shrink: 0; }
+.is-expanded button.route-mini-node { cursor: pointer; }
+.is-expanded .route-mini-node.is-current { color: #fff3d4; background: #634127; box-shadow: 0 0 0 2px #ffbf6b; }
+.is-expanded .route-mini-node.is-focused { transform: translate(-50%, -50%); outline: 2px solid #fff1cc; }

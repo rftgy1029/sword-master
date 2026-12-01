@@ -7,7 +7,7 @@ const formatMb = (bytes) => (Math.max(0, bytes) / (1024 * 1024)).toFixed(1);
  * First-visit asset download and shader warmup window shown before interacting with the 3D TitleScene
  * so cold downloads and initial shader compilation complete up front without tripping fallback timers.
  */
-export default function AssetDownloadOverlay({ progress, status, error, activeQuality, onRetry, onUse2d }) {
+export default function AssetDownloadOverlay({ progress, status, error, activeQuality, onRetry }) {
   const cardRef = useRef(null);
   const retryRef = useRef(null);
   const percent = Math.max(0, Math.min(100, progress?.percent ?? 0));
@@ -19,8 +19,7 @@ export default function AssetDownloadOverlay({ progress, status, error, activeQu
     ? QUALITY_PRESETS.find((preset) => preset.id === activeQuality) ?? null
     : null;
 
-  // Keep keyboard focus inside the overlay so Enter/Space never activates menu buttons behind it,
-  // while avoiding auto-focusing the 2D fallback button during normal downloading.
+  // Keep keyboard focus inside the overlay while assets load.
   useEffect(() => {
     if (failed) retryRef.current?.focus({ preventScroll: true });
     else cardRef.current?.focus({ preventScroll: true });
@@ -35,7 +34,7 @@ export default function AssetDownloadOverlay({ progress, status, error, activeQu
         </h2>
         <p className="asset-download-status" role="status">
           {failed
-            ? '네트워크 상태를 확인한 뒤 다시 받거나, 간편 화면(2D)으로 바로 시작할 수 있어요.'
+            ? '네트워크 상태를 확인한 뒤 다시 받아 주세요.'
             : warming
               ? '처음 한 번만 3D 그래픽과 전투 효과를 미리 준비하고 있어요. 준비가 끝나면 끊김 없이 바로 시작돼요.'
               : '처음 접속할 때 3D 던전 무대, 기사, 몬스터 12종과 전투 이펙트를 한 번에 내려받고 있어요.'}
@@ -70,22 +69,9 @@ export default function AssetDownloadOverlay({ progress, status, error, activeQu
 
         {failed && error ? <p className="asset-download-error">{error}</p> : null}
 
-        <div className="asset-download-actions">
-          {failed ? (
-            <>
-              <button ref={retryRef} type="button" className="game-primary" onClick={onRetry}>
-                다시 받기
-              </button>
-              <button type="button" className="game-secondary" onClick={onUse2d}>
-                간편 화면(2D)으로 시작
-              </button>
-            </>
-          ) : (
-            <button type="button" className="game-secondary" onClick={onUse2d}>
-              간편 화면(2D)으로 바로 시작
-            </button>
-          )}
-        </div>
+        {failed && <div className="asset-download-actions">
+          <button ref={retryRef} type="button" className="game-primary" onClick={onRetry}>다시 받기</button>
+        </div>}
       </section>
     </div>
   );

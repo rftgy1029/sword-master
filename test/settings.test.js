@@ -13,7 +13,7 @@ test('missing or corrupt storage recovers to defaults', () => {
 test('saved preferences round-trip under a dedicated versioned key', () => {
   const data = new Map([['sword-master.progress', 'keep this learning record']]);
   const storage = { getItem: (key) => data.get(key) ?? null, setItem: (key, value) => data.set(key, value) };
-  const settings = { ...DEFAULT_SETTINGS, textSize: 'larger', backgroundMotion: 'off', selectionEffect: 'static', renderer:'3d', graphicsQuality:'high', combatSound:'off', combatVolume:23 };
+  const settings = { ...DEFAULT_SETTINGS, textSize: 'larger', backgroundMotion: 'off', selectionEffect: 'static', graphicsQuality:'high', combatSound:'off', combatVolume:23 };
   assert.equal(saveSettings(settings, storage), true);
   assert.equal(JSON.parse(data.get(SETTINGS_KEY)).version, 1);
   assert.deepEqual(readSettings(storage), settings);
@@ -33,7 +33,7 @@ test('invalid and extra values are ignored without losing valid fields', () => {
 test('existing settings receive graphics defaults without changing reading and motion preferences', () => {
   const old = { textSize:'large',backgroundMotion:'off',selectionEffect:'static' };
   assert.deepEqual(readSettings({getItem:()=>JSON.stringify({version:1,settings:old})}),{...DEFAULT_SETTINGS,...old});
-  assert.equal(normalizeSettings({renderer:'invalid',graphicsQuality:'unlimited'}).renderer,'auto');
+  assert.deepEqual(normalizeSettings({ renderer: '2d', textSize: 'large' }), { ...DEFAULT_SETTINGS, textSize: 'large' });
   assert.equal(normalizeSettings({graphicsQuality:'auto'}).graphicsQuality,'balanced');
 });
 

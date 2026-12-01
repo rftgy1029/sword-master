@@ -3,7 +3,8 @@ import { mkdirSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright';
 import { emptyProgress, gameReducer, intentFor, reachableNodes } from '../src/game/engine.js';
-import { questionById } from '../src/game/quiz.js';
+import { pickQuizAnswer } from '../src/admin/adminEngine.js';
+import { answerBattleQuestion } from './quiz-browser-answers.mjs';
 import { PROGRESS_KEY, validProgress } from '../src/game/storage.js';
 
 const BASE_URL = process.env.BROWSER_BASE_URL ?? 'http://127.0.0.1:8175/';
@@ -38,7 +39,7 @@ function bossFixture(tier = 'bronze') {
       }
       progress = gameReducer(progress, { type: 'SELECT_CARD', uid });
       const question = progress.run.battle.pending.question;
-      progress = gameReducer(progress, { type: 'ANSWER', id: question.id, answer: question.options.find((answer) => questionById(question.id).answers.includes(answer)) });
+      progress = gameReducer(progress, { type: 'ANSWER', id: question.id, answer: pickQuizAnswer(question) });
       action = { type: 'ACK' };
     } else if (run.phase === 'reward') {
       action = !run.reward.cardTaken ? { type: 'SKIP_CARD' } : !run.reward.relicTaken ? { type: 'TAKE_RELIC' } : { type: 'LEAVE_REWARD' };
@@ -74,8 +75,7 @@ async function openFixture(fixture, spec) {
 async function winBoss(page, uid) {
   await page.locator(`.card-hand [data-card-uid="${uid}"]`).click();
   const question = (await read(page)).run.battle.pending.question;
-  const answerIndex = question.options.findIndex((option) => questionById(question.id).answers.includes(option));
-  await page.locator('.quiz-options button').nth(answerIndex).click();
+  await answerBattleQuestion(page, question);
   await page.locator('.run-result').waitFor();
   await settle(page);
   assert.equal((await read(page)).run.result.won, true);

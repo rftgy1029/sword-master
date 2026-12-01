@@ -15,7 +15,7 @@
 ## 기술 구성과 주요 위치
 
 - **React 19 + Vite 8 + JavaScript + CSS**(Node.js 20.19+ / 22.12+ 기준)를 사용한다. 정적 타입 검사는 파일 단위 옵트인 방식(`tsconfig.json`의 `allowJs: true`, `checkJs: false`, `strict: true`, `noImplicitAny: false` + 파일 상단 `// @ts-check`·JSDoc)으로 `tsc --noEmit`을 사용한다. 개발 소스와 명령 실행 기준은 이 저장소 루트다.
-- 기본 입체 장면(타이틀·입장·전투·보상·휴식·대장간·결과)은 **Three.js + React Three Fiber**로 구현한다. 모험 화면(`AdventureDialog`)은 풀스크린 레이아웃과 단일 뷰(고정 하단 액션 바)를, 던전 경로 지도는 평면 보드(`RouteMap`)를 사용한다. Phaser 4 기반 간편 화면과 그래픽 오류 시 2D 복구 흐름은 유지한다.
+- 기본 입체 장면(타이틀·입장·전투·보상·휴식·대장간·결과)은 **Three.js + React Three Fiber**로 구현한다. 모험 화면(`AdventureDialog`)은 풀스크린 레이아웃과 단일 뷰(고정 하단 액션 바)를, 던전 경로 지도는 평면 보드(`RouteMap`)를 사용한다. 게임 장면과 연습 전투는 3D로 표시한다.
 - 개인 단어장 파싱(`papaparse`, `read-excel-file`)과 오답 PDF 내보내기(`pdfmake`)를 포함하며, 일반 웹 배포(`dist/`, `wrangler.jsonc`), 학생용 단일 HTML(`standalone/sword-master.html`), 관리자용 단일 HTML(`standalone/sword-master-admin.html`)을 모두 지원한다.
 - 전역 스타일은 `src/main.jsx`에서 `styles.css` → `premium.css` → `dusk.css` → `battleFocus.css` → `dungeonCraft.css` 순서로 불러온다. 스타일 수정 시 이 계층 순서를 존중한다.
 - 기존 구조를 확인하고 기능에 맞는 위치를 수정한다. 게임 규칙·UI·전투 연출·저장을 각자의 책임에 맞게 관리한다.
@@ -33,27 +33,26 @@
 | `src/game/quiz.js`, `src/game/learning.js`, `src/game/learningExport.js`, `src/game/wordbooks.js`, `src/game/wordbookImport.js`, `src/vocabulary.js`, `src/data/vocabulary.json` | 학교 1,000단어(1,048문제)·개인 단어장 출제와 객관식/철자 입력 판정, 상시 오답 통계·PDF/CSV 내보내기, CSV/XLSX 검증 |
 | `src/game/storage.js`, `src/game/useProgress.js`, `src/settings.js`, `src/publicAsset.js` | 진행·학습·오답·개인 단어장·설정 저장과 복구, 다중 탭 저장 충돌 감지, `public/` 자산 및 단일 HTML 내장 자산 경로 해결 |
 | `src/admin/entry.js`, `src/admin/noop.js`, `src/admin/runtime.jsx`, `src/admin/adminEngine.js`, `src/admin/adminState.js`, `src/admin/admin.css` | 관리자 전용 치트·전투/퀴즈 테스트 도구(`Ctrl/Alt+Shift+A`, 독립 저장 키). 일반·학생용 빌드에서는 `noop.js`로 대체되어 완전 제외 |
-| `src/components/SceneView.jsx`, `src/components/GraphicsContext.jsx`, `src/components/GameErrorBoundary.jsx`, `src/components/TitleScene.jsx`, `src/components/SceneTransition.jsx` | 3D·2D 선택, 그래픽·오디오 설정 컨텍스트, 오류 경계 및 2D 복구(25초 로드 타임아웃 포함), 장면 전환 |
+| `src/components/SceneView.jsx`, `src/components/GraphicsContext.jsx`, `src/components/GameErrorBoundary.jsx`, `src/components/TitleScene.jsx`, `src/components/SceneTransition.jsx` | 3D 장면, 그래픽·오디오 설정 컨텍스트, 오류 경계 및 실패 안내(25초 로드 타임아웃 포함), 장면 전환 |
 | `src/game/three/World.jsx`, `src/game/three/ThreeStage.jsx`, `src/game/three/kenneyDungeon.js` | 3D 장면·조명·셰이더 사전 컴파일(`gl.compile`)·Kenney 던전 부품 배치·수요 기반 렌더 루프(`frameloop="demand"`)·좌표 투영(`top()`) |
 | `src/game/three/BattleCamera.jsx`, `src/game/three/battleCamera.js`, `src/game/three/cameraDirector.js` | 용사 뒤쪽 3/4 사선 기본 구도, 화면 비율 대응, 카드·행동·처치별 카메라 연출 |
 | `src/game/three/knightRig.js`, `src/game/three/heroMotion.js`, `src/game/three/SkillEffects.jsx`, `src/game/three/ImpactEffects.jsx`, `src/game/three/SwordTrail.jsx`, `src/game/three/CombatAtmosphere.jsx`, `src/game/three/BattleBloom.jsx` | Kenney 기사 관절 자세, 12종 스킬 3D 이펙트, 타격감·흔들림·펀치 줌, 검 끝 궤적 잔상, 플립북 폭발·연기, 선택적 블룸 |
 | `src/game/three/playback.js`, `src/game/attackTimeline.js`, `src/game/enemyAttackTimeline.js`, `src/game/cardMotions.js`, `src/game/combatAudio.js` | 연출 재생기, 타격 정지(hit-stop), 카드별 동작·카메라 키 타임라인, Web Audio 전투·보상 효과음 |
 | `src/game/three/quality.js`, `src/game/three/toon.js` | 4단계 명시 품질(`lowest`·`low`·`balanced`·`high`)·GPU 추천·상황별 목표 FPS(`effectiveFrameRate`), 툰 명암·선택적 외곽선·피격 플래시 |
-| `src/game/combatScene.js`, `src/game/attackEffects.js`, `src/game/enemyAttackEffects.js`, `src/game/titleScene.js`, `src/game/entranceScene.js`, `src/game/illustratedHero.js`, `src/game/spriteAssets.js`, `src/game/mapAssets.js`, `src/components/LegacyCombatScene.jsx`, `src/components/LegacyTitleScene.jsx` | Phaser 간편 화면·2D 복구 렌더링 및 일러스트·Tiled 맵 자산 |
 | `src/components/useCardDeal.js`, `src/game/cardDeal.js`, `src/game/cardArt.js`, `src/styles/`, `src/components/adventure.css`, `src/components/ui/` | 카드 드로우 연출, 카드 12종 일러스트(`assets/cards/*.webp`), 스타일 계층(`premium`·`dusk`·`battleFocus`·`dungeonCraft`), 벡터 아이콘(`GameIcon`)·티어 문장(`TierCrest`)·칼 로고(`SwordLogo`)·포털 툴팁(`FloatingTooltip`) |
 | `public/`, `assets/`, `scripts/`, `standalone/`, `.agents/`, `wrangler.jsonc`, `vite.config.js`, `tsconfig.json` | 실행용 GLB·이펙트·글꼴·라이선스(`public/`), 원본 자산(`.blend`·Kenney·Tiled·Pixelorama·일러스트·카드 아트워크), 생성·빌드·검증 스크립트, 학생/관리자 단일 HTML, 에이전트 환경 설정(`.agents/environment.json`), Cloudflare Workers·Vite 모드·옵트인 JSDoc 타입 검사 설정 |
 | `test/`, `dev/three-preview.html`, `dev/animation-preview.html`, `dev/hero-preview.html` | `node --test` 자동 검사(29개 파일·154개 검사)와 저장 없이 확인하는 3D·연출·일러스트 미리보기 |
 
 ## 게임 상태·학습 자료·저장 보호
 
-- 연출 수정 시 기존 피해량·카드 효과·에너지·보상·티어 해금·문제 규칙을 보존한다. 규칙 변경 요청이 있을 때는 해당 요구사항에 맞춰 수정한다.
+- 연출 수정 시 기존 피해량·카드 효과·에너지·보상·티어별 클리어 기록·문제 규칙을 보존한다. 규칙 변경 요청이 있을 때는 해당 요구사항에 맞춰 수정한다.
 - 실제 전투 상태는 기존 reducer(`engine.js`)가 관리한다. 렌더러와 재생기는 표시와 연출을 담당하며 피해를 다시 적용하지 않는다. 카드 예상 결과(`cardPreview.js`)와 적 의도 유불리(`enemyIntent.js`)도 상태를 변경하지 않으며, 전투 규칙 변경 시 `engine.js`와 계산을 동기화한다.
-- 타격 콜백, 표시 체력(지연 잔상 게이지 포함), 머리 위 의도·상태 표시는 타격 이벤트 및 연출 완료에 맞춰 갱신한다. 같은 effect ID를 중복 재생하지 않고, 프레임이 건너뛰거나 3D 오류로 간편 화면에 인계되더라도 각 타격을 정확히 한 번 전달한다.
+- 타격 콜백, 표시 체력(지연 잔상 게이지 포함), 머리 위 의도·상태 표시는 타격 이벤트 및 연출 완료에 맞춰 갱신한다. 같은 effect ID를 중복 재생하지 않고, 프레임이 건너뛰거나 3D 오류로 연출이 중단되더라도 각 타격을 정확히 한 번 전달한다.
 - 연출 완료·취소·장면 전환에서 입력 잠금이 남지 않게 한다. 처치·플레이어 사망·턴 종료·정답/오답 자동 복귀 결과가 중복되거나 누락되지 않게 한다.
 - 진행·학습·오답 복습(`review`)·개인 단어장(`wordbooks`)·설정(`graphicsQuality`, `shortcutConfirm`, `combatSound`, `combatVolume` 포함)과 이어하기의 호환성을 유지한다. 다중 탭 저장 충돌 감지(`useProgress.js`)를 보존하고, 저장 구조를 바꿀 때는 기존 기록(구 `graphicsQuality: 'auto'` 등)의 처리 방법을 마련한다.
 - 연습 전투 튜토리얼(`tutorial.js`, `TutorialDialog.jsx`)은 격리된 상태를 사용하며 학습·오답·클리어 기록을 남기지 않는다.
 - 관리자 모드(`src/admin/*`)는 전용 저장 키(`sword-master.admin.adventure.v1`, `sword-master.admin.cheats.v1`)로 일반 학생 기록과 분리한다. `vite.config.js`의 `adminEntryPlugin`이 일반 빌드(`build`)와 학생용 단일 HTML(`build:single`)에서 관리자 코드·CSS를 완전히 제외하도록 유지한다.
-- 개인 단어장 클리어는 학교 티어 해금 및 브론즈 돌파 설문 자격(`src/survey.js`)에 포함하지 않는다.
+- 개인 단어장 클리어는 학교 티어 클리어 횟수 및 설문 자격(`src/survey.js`)에 포함하지 않는다.
 - 단어·뜻·유의어·반의어·티어 범위를 근거 없이 변경하지 않는다. 출제(학교 1,000단어·1,048문제 및 개인 단어장의 중복 필터·주관식 철자 입력)와 정답 판정 변경은 원자료와 대조한다.
 - 단어 자료는 선생님이 검수를 마친 것이다. 다시 검수하거나 검수를 출제 조건으로 요구하지 않는다.
 
@@ -71,7 +70,7 @@
 ## 성능과 자산 관리
 
 - PC 60fps·모바일 30fps·저사양 기기(학교 노트북·크롬북) 24fps를 목표로 **4단계 명시 품질(`lowest`, `low`, `balanced`, `high`)**을 제공한다. 구 `auto` 품질 대신 최초 실행 시 `GraphicsQualityOverlay`가 GPU·기기 추천 배지(`recommendGraphicsQuality`)와 함께 직접 선택을 안내하며, 실제 대상 기기에서 측정하지 않은 성능을 검증 완료로 기록하지 않는다.
-- 일반 웹 첫 접속 시 `assetPreload.js`와 `AssetDownloadOverlay`가 3D 무대 모듈, 타이틀 GLB, 전투 이펙트 텍스처, 몬스터 12종 GLB를 일괄 사전 로드하고 `THREE.Cache`에 채워 전투 진입 지연과 2D 오동작 복구를 방지한다(단일 HTML 내장 번들에서는 자동 생략). 3D 장면 마운트 시 `gl.compile()`로 셰이더를 사전 컴파일한다.
+- 일반 웹 첫 접속 시 `assetPreload.js`와 `AssetDownloadOverlay`가 3D 무대 모듈, 타이틀 GLB, 전투 이펙트 텍스처, 몬스터 12종 GLB를 일괄 사전 로드하고 `THREE.Cache`에 채워 전투 진입 지연을 줄인다(단일 HTML 내장 번들에서는 자동 생략). 3D 장면 마운트 시 `gl.compile()`로 셰이더를 사전 컴파일한다.
 - `effectiveFrameRate`로 전투 활성 시에는 품질별 최대 FPS를 쓰고 퀴즈·대기 중에는 FPS를 낮춘다(`lowest`는 퀴즈 중 0fps 정지). 낮은 품질에서도 핵심 동작·검광·투사체·충돌 타이밍을 유지하고, `lowest`는 DPR(0.75)·외곽선(`outlines: false`)·그림자·환경광(`RoomEnvironment`)·포인트/림 라이트·부유 입자를 생략하며, `BattleBloom`은 `high` 전용(모션 감소 시 꺼짐)으로 유지한다.
 - 프레임마다 불필요한 객체·지오메트리·재질을 만들지 않는다. 필요한 곳에서 재사용·풀링·인스턴싱(`Stones`, `SkillEffects`, `ImpactEffects`, 머리 위 좌표 투영 캐싱)을 활용한다.
 - 장면 전환과 반복 실행 시 텍스처·지오메트리·재질·이벤트·오디오 자원을 정리한다.
@@ -106,7 +105,8 @@
 | `npm run test:survey` | 브론즈 클리어 설문 안내·설문 메뉴 조건 브라우저 검증 |
 | `npm run assets:check` | 보관 Pixelorama 원본과 산출물 일치 확인 |
 
-- 코드·동작 변경은 관련 자동 검사(`npm test`), 타입 검사(`npm run typecheck`), 빌드를 실행하고, 영향 범위에 맞는 브라우저 검증을 수행한다. `// @ts-check` 적용 파일(현재 `src/game/storage.js`, `src/game/cardPreview.js`)의 JSDoc 타입을 유지하며, 핵심 로직 추가·수정 시 점진적으로 확장한다. 배포·공유용 산출물을 함께 갱신하는 작업에서는 `npm run build:single`과 필요 시 `npm run build:admin`으로 `standalone/` 반영 여부도 확인한다. 문서만 변경할 때는 내용·참조·차이를 확인한다.
+- 코드·동작 변경은 관련 자동 검사(`npm test`), 타입 검사(`npm run typecheck`), 빌드를 실행하고, 영향 범위에 맞는 브라우저 검증을 수행한다. `// @ts-check` 적용 파일(현재 `src/game/storage.js`, `src/game/cardPreview.js`)의 JSDoc 타입을 유지하며, 핵심 로직 추가·수정 시 점진적으로 확장한다. 문서만 변경할 때는 내용·참조·차이를 확인한다.
+- **빌드 작업마다** `npm run build:single`과 `npm run build:admin`을 모두 실행해 `standalone/sword-master.html`과 `standalone/sword-master-admin.html`을 현재 소스로 갱신한다. 두 HTML 파일에 변경 사항이 반영됐는지도 확인한다.
 - 브라우저 검증에는 실행 중인 개발 서버와 Playwright Chromium이 필요하다. 설치가 필요하면 `npx playwright install chromium`, 기존 브라우저를 사용할 때는 `CHROMIUM_PATH`를 사용한다. 서버 주소 변경에는 `BROWSER_BASE_URL`을 사용한다.
 - 시각적 변경은 실제 브라우저에서 확인한다. 모션·카메라 변경은 영상이나 연속 캡처(`node scripts/capture-combat.mjs` 등)로 이동·접촉·복귀를 확인한다.
 - 새로운 테스트는 타격 횟수·순서·중복 방지·완료·저장 호환성·카메라 안전성·관리자 격리 등 실제로 중요한 동작을 검증한다.

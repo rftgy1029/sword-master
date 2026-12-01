@@ -7,7 +7,6 @@ export const DEFAULT_ADMIN_CHEATS = Object.freeze({
   oneHitKill: false,
   showAnswer: false,
   skipQuiz: false,
-  unlockAllTiers: false,
 });
 
 const CHEAT_KEYS = Object.keys(DEFAULT_ADMIN_CHEATS);

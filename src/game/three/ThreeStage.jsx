@@ -224,7 +224,7 @@ export default function ThreeStage({
   }), []);
   return <Canvas key={quality.antialias ? 'aa' : 'noaa'} className="three-canvas" shadows={quality.shadows ? THREE.PCFSoftShadowMap : false} dpr={dynamicDpr} frameloop="demand"
     camera={{ fov: 37, near: .1, far: 60, position: [1, 4, 9] }}
-    gl={{ antialias: quality.antialias, alpha: false, powerPreference: quality.powerPreference, preserveDrawingBuffer: import.meta.env.DEV }}
+    gl={{ antialias: quality.antialias, alpha: false, stencil: true, powerPreference: quality.powerPreference, preserveDrawingBuffer: import.meta.env.DEV }}
     onCreated={({ gl }) => { gl.toneMapping = THREE.ACESFilmicToneMapping; gl.toneMappingExposure = .95; gl.domElement.dataset.renderer = 'three'; }}>
     <RenderLoop fps={targetFps} animate={animate} active={active} parked={parked} warmupMode={warmupMode}
       sceneInstanceId={sceneInstanceId} dynamicDpr={dynamicDpr} monitor={monitor}

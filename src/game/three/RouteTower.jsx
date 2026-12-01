@@ -21,7 +21,8 @@ export const CLIMB_MS = 640;
 const FOV = 32;
 
 const STAIR_TONES = { next: '#ffcf8a', focused: '#fff1cc', muted: '#7a6450', traveled: '#a8875a' };
-const LADDER_OFFSET = .78;
+const LADDER_Z = -.72;
+const LADDER_CLIMB_Z = LADDER_Z + .16;
 const DIM = new THREE.Color('#3a3346');
 const INLAY = { battle: '#6a2a2c', elite: '#46336b', treasure: '#6b5420', rest: '#245241', forge: '#2f4058', boss: '#6e1f2a' };
 const dimCache = new WeakMap();
@@ -77,16 +78,46 @@ function Tile({ source, type, dim }) {
   return <primitive object={object} />;
 }
 
-function Token({ source, dim, reachable, focused, boss }) {
-  const group = useRef(null);
-  const object = useClone(source);
-  useLayoutEffect(() => {
-    object.traverse((node) => {
-      if (!node.isMesh) return;
-      if (!node.userData.material) node.userData.material = node.material;
-      node.material = dim ? dimmed(node.userData.material) : node.userData.material;
+// 통로와 기사가 실제로 보이는 픽셀에만 1을 기록한다. 토큰은 그 앞에 있을 때만 흐려진다.
+const pathMask = { stencilWrite: true, stencilRef: 1, stencilZPass: THREE.ReplaceStencilOp };
+
+function tokenMaterialsFor(tokens) {
+  const materials = new Map();
+  for (const token of Object.values(tokens)) {
+    token.traverse((mesh) => {
+      if (!mesh.isMesh) return;
+      for (const base of [mesh.material, dimmed(mesh.material)]) {
+        if (materials.has(base)) continue;
+        const opaque = Object.assign(base.clone(), {
+          stencilWrite: true, stencilRef: 1, stencilFunc: THREE.NotEqualStencilFunc,
+        });
+        const faded = Object.assign(opaque.clone(), {
+          stencilFunc: THREE.EqualStencilFunc, transparent: true, opacity: .16, depthWrite: false,
+        });
+        materials.set(base, { opaque, faded });
+      }
     });
-  }, [object, dim]);
+  }
+  return materials;
+}
+
+function Token({ source, dim, reachable, focused, boss, materials }) {
+  const group = useRef(null);
+  const object = useMemo(() => {
+    const token = source.clone(true);
+    const meshes = [];
+    token.traverse((node) => { if (node.isMesh) meshes.push(node); });
+    for (const mesh of meshes) {
+      const base = dim ? dimmed(mesh.material) : mesh.material;
+      const pair = materials.get(base);
+      mesh.material = pair.opaque;
+      mesh.renderOrder = 3;
+      const overlay = mesh.clone(false);
+      overlay.material = pair.faded;
+      mesh.parent.add(overlay);
+    }
+    return token;
+  }, [source, dim, materials]);
   useFrame(({ clock }) => {
     if (!group.current) return;
     const t = clock.elapsedTime;
@@ -133,8 +164,8 @@ function Passages({ stairParts, edges, focus, destination }) {
       towerPosition(edge.from, a);
       towerPosition(edge.to, b);
       if (Math.abs(b.x - a.x) < .1) {
-        // 사다리: 방 오른쪽에 세운다(기사는 방 왼쪽에 서 있어 겹치지 않는다).
-        rails.push({ x: a.x + LADDER_OFFSET, y0: a.y, color });
+        // 같은 열을 잇는 사다리는 방 토큰과 뒷문 사이에 세운다.
+        rails.push({ x: a.x, y0: a.y, color });
         continue;
       }
       const dir = Math.sign(b.x - a.x);
@@ -163,17 +194,19 @@ function Passages({ stairParts, edges, focus, destination }) {
       mesh.computeBoundingSphere();
     }
   }, [stone, trim, plan]);
+  const trimMaterial = useMemo(() => Object.assign(stairParts.trimMaterial.clone(), pathMask), [stairParts]);
+  useLayoutEffect(() => () => trimMaterial.dispose(), [trimMaterial]);
   const count = plan.steps.length;
   return <group name="route-passages">
     {count > 0 && <>
-      <instancedMesh key={`s${count}`} ref={setStone} args={[stairParts.stone, undefined, count]}>
-        <meshStandardMaterial roughness={.85} />
+      <instancedMesh key={`s${count}`} ref={setStone} renderOrder={1} args={[stairParts.stone, undefined, count]}>
+        <meshStandardMaterial roughness={.85} {...pathMask} />
       </instancedMesh>
-      <instancedMesh key={`t${count}`} ref={setTrim} args={[stairParts.trim, stairParts.trimMaterial, count]} />
+      <instancedMesh key={`t${count}`} ref={setTrim} renderOrder={1} args={[stairParts.trim, trimMaterial, count]} />
     </>}
-    {plan.rails.map((rail, i) => <group key={i} position={[rail.x, rail.y0, STAIR_Z - .1]}>
-      {[-.22, .22].map((dx) => <mesh key={dx} position={[dx, FLOOR_H / 2, 0]}><boxGeometry args={[.07, FLOOR_H, .07]} /><meshStandardMaterial color={rail.color} roughness={.7} /></mesh>)}
-      {Array.from({ length: 6 }, (_, r) => <mesh key={r} position={[0, .2 + r * .27, 0]}><boxGeometry args={[.44, .05, .06]} /><meshStandardMaterial color={rail.color} roughness={.7} /></mesh>)}
+    {plan.rails.map((rail, i) => <group key={i} position={[rail.x, rail.y0, LADDER_Z]}>
+      {[-.22, .22].map((dx) => <mesh key={dx} renderOrder={1} position={[dx, FLOOR_H / 2, 0]}><boxGeometry args={[.07, FLOOR_H, .07]} /><meshStandardMaterial color={rail.color} roughness={.7} {...pathMask} /></mesh>)}
+      {Array.from({ length: 6 }, (_, r) => <mesh key={r} renderOrder={1} position={[0, .2 + r * .27, 0]}><boxGeometry args={[.44, .05, .06]} /><meshStandardMaterial color={rail.color} roughness={.7} {...pathMask} /></mesh>)}
     </group>)}
   </group>;
 }
@@ -202,7 +235,7 @@ function Floor({ floor, lanes, parts, lit, far, usePointLights, boss }) {
   </group>;
 }
 
-export default function RouteTower({ routeMap, focus, destination, onAnchors, quality, children }) {
+export default function RouteTower({ routeMap, viewFloor, reduced, focus, destination, onAnchors, quality, children }) {
   const gltf = useLoader(GLTFLoader, mapTokensUrl());
   const { camera, size, scene, invalidate } = useThree();
   const parts = useMemo(() => {
@@ -222,7 +255,7 @@ export default function RouteTower({ routeMap, focus, destination, onAnchors, qu
   const nodes = routeMap.nodes;
   const here = routeMap.here;
   const current = here.floor;
-  const focusFloor = destination ? destination.floor : current;
+  const focusFloor = destination?.floor ?? viewFloor ?? current;
   const floors = useMemo(() => {
     const byFloor = new Map();
     for (const node of nodes) byFloor.set(node.floor, [...(byFloor.get(node.floor) ?? []), node.lane]);
@@ -255,9 +288,41 @@ export default function RouteTower({ routeMap, focus, destination, onAnchors, qu
 
   // 기사: 지금 방에 서 있다가, 방을 고르면 계단(옆 칸)이나 사다리(바로 위)로 올라간다.
   const hero = useRef(null);
-  const climb = useRef({ from: new THREE.Vector3(), to: new THREE.Vector3(), start: 0, active: false, ladder: false, ladderX: 0 });
+  const tokenMaterials = useMemo(() => tokenMaterialsFor(parts.tokens), [parts]);
+  useLayoutEffect(() => () => {
+    for (const { opaque, faded } of tokenMaterials.values()) {
+      opaque.dispose();
+      faded.dispose();
+    }
+  }, [tokenMaterials]);
   useLayoutEffect(() => {
-    // 기사는 방 왼쪽에 선다(사다리는 오른쪽).
+    const originals = [];
+    const copies = new Map();
+    const masked = (material) => {
+      if (!copies.has(material)) {
+        const copy = Object.assign(material.clone(), pathMask);
+        copy.onBeforeCompile = material.onBeforeCompile;
+        copy.customProgramCacheKey = material.customProgramCacheKey.bind(material);
+        copies.set(material, copy);
+      }
+      return copies.get(material);
+    };
+    hero.current.traverse((mesh) => {
+      if (!mesh.isMesh) return;
+      originals.push([mesh, mesh.material, mesh.renderOrder]);
+      mesh.material = Array.isArray(mesh.material) ? mesh.material.map(masked) : masked(mesh.material);
+      mesh.renderOrder = 1;
+    });
+    return () => {
+      for (const [mesh, material, order] of originals) {
+        mesh.material = material;
+        mesh.renderOrder = order;
+      }
+      copies.forEach((copy) => copy.dispose());
+    };
+  }, [quality]);
+  const climb = useRef({ from: new THREE.Vector3(), to: new THREE.Vector3(), start: 0, active: false, ladder: false });
+  useLayoutEffect(() => {
     const spot = towerPosition(here).add(new THREE.Vector3(-.52, .16, .38));
     if (!destination) {
       climb.current.active = false;
@@ -268,7 +333,6 @@ export default function RouteTower({ routeMap, focus, destination, onAnchors, qu
     climb.current.from.copy(hero.current?.position ?? spot);
     climb.current.to.copy(to);
     climb.current.ladder = Math.abs(to.x - towerPosition(here).x) < .1;
-    climb.current.ladderX = towerPosition(here).x + LADDER_OFFSET;
     climb.current.start = performance.now();
     climb.current.active = true;
     invalidate();
@@ -279,8 +343,8 @@ export default function RouteTower({ routeMap, focus, destination, onAnchors, qu
   useFrame(({ camera: cam }) => {
     // 카메라 따라가기(지수 감쇠)
     const v = view.current;
-    v.target.lerp(aim.target, .12);
-    v.position.lerp(aim.position, .12);
+    v.target.lerp(aim.target, reduced ? 1 : .12);
+    v.position.lerp(aim.position, reduced ? 1 : .12);
     cam.position.copy(v.position);
     cam.lookAt(v.target);
     if (v.target.distanceToSquared(aim.target) > 1e-4) invalidate();
@@ -291,16 +355,15 @@ export default function RouteTower({ routeMap, focus, destination, onAnchors, qu
       const eased = t < .5 ? 2 * t * t : 1 - (-2 * t + 2) ** 2 / 2;
       if (c.ladder) {
         // 사다리: 옆으로 붙고(0~25%) → 곧게 오르고(25~85%) → 방 가운데로 들어간다(85~100%).
-        const ladderX = c.ladderX;
+        const ladderX = c.to.x;
         const p = hero.current.position;
-        if (t < .25) p.set(THREE.MathUtils.lerp(c.from.x, ladderX, t / .25), c.from.y, c.from.z);
-        else if (t < .85) p.set(ladderX, THREE.MathUtils.lerp(c.from.y, c.to.y, (t - .25) / .6), c.from.z);
-        else p.set(THREE.MathUtils.lerp(ladderX, c.to.x, (t - .85) / .15), c.to.y, c.from.z);
+        if (t < .25) p.set(THREE.MathUtils.lerp(c.from.x, ladderX, t / .25), c.from.y, THREE.MathUtils.lerp(c.from.z, LADDER_CLIMB_Z, t / .25));
+        else if (t < .85) p.set(ladderX, THREE.MathUtils.lerp(c.from.y, c.to.y, (t - .25) / .6), LADDER_CLIMB_Z);
+        else p.set(ladderX, c.to.y, THREE.MathUtils.lerp(LADDER_CLIMB_Z, c.to.z, (t - .85) / .15));
       } else {
         hero.current.position.lerpVectors(c.from, c.to, eased);
         hero.current.position.y += Math.abs(Math.sin(eased * Math.PI * STEPS)) * .06;
       }
-      hero.current.position.z = c.from.z;
       if (t >= 1) c.active = false;
       invalidate();
     }
@@ -345,7 +408,7 @@ export default function RouteTower({ routeMap, focus, destination, onAnchors, qu
     <mesh position={[0, FLOOR_H / 2, WALL_Z]}><boxGeometry args={[HALF_W * 2, FLOOR_H, .2]} /><meshStandardMaterial color="#2f2639" roughness={.95} /></mesh>
     <group position={[0, 0, WALL_Z + .25]} scale={1.7}><primitive object={gate} /></group>
     {floors.map(([floor, lanes]) => <Floor key={floor} floor={floor} lanes={lanes} parts={parts} usePointLights={usePointLights}
-      lit={floor >= current && floor <= current + 1} far={floor > Math.max(current, focusFloor) + 2} boss={floor === topFloor} />)}
+      lit={floor >= Math.floor(focusFloor) && floor <= Math.ceil(focusFloor) + 1} far={floor > Math.max(current, focusFloor) + 2} boss={floor === topFloor} />)}
     <Passages stairParts={parts.stair} edges={routeMap.edges} focus={focus} destination={destination} />
     {nodes.map((node) => {
       const canPick = reachable.has(node.id) && !destination;
@@ -355,7 +418,7 @@ export default function RouteTower({ routeMap, focus, destination, onAnchors, qu
       return <group key={node.id} position={towerPosition(node).toArray()}>
         <Tile source={parts.tile} type={node.type} dim={dim && !canPick} />
         {(canPick || chosen) && <Ring focused={focus === node.id} />}
-        <Token source={parts.tokens[node.type]} dim={dim && !canPick && !chosen} reachable={canPick} focused={focus === node.id && (canPick || chosen)} boss={node.type === 'boss'} />
+        <Token materials={tokenMaterials} source={parts.tokens[node.type]} dim={dim && !canPick && !chosen} reachable={canPick} focused={focus === node.id && (canPick || chosen)} boss={node.type === 'boss'} />
       </group>;
     })}
     {usePointLights && boss && <pointLight position={towerPosition(boss).add(new THREE.Vector3(0, 1.1, .8)).toArray()} color="#ff5a5a" intensity={2.4} distance={4} decay={2} />}

@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { emptyProgress, gameReducer, reachableNodes, unlockedTierIds } from '../src/game/engine.js';
+import { emptyProgress, gameReducer, reachableNodes } from '../src/game/engine.js';
+import { surveyUnlocked } from '../src/survey.js';
 import { groupWrongWords, learningRows, learningStats } from '../src/game/learning.js';
 import { QUESTION_BANK, isCorrectAnswer, makeQuestion, questionPool } from '../src/game/quiz.js';
 import { validProgress } from '../src/game/storage.js';
@@ -65,7 +66,7 @@ test('custom adventure, typed battle answers, and review survive a saved game wi
   assert.equal(p.learning.bookClears[id], 1);
   assert.deepEqual(p.learning.clears, {});
   assert.deepEqual(p.learning.unlocked, []);
-  assert.deepEqual(unlockedTierIds(p), ['bronze']);
+  assert.equal(surveyUnlocked(p), false);
 });
 
 test('legacy completed mistakes enter a resumable session and report one word across quiz types', () => {

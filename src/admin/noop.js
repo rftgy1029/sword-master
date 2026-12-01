@@ -9,7 +9,6 @@ export const NOOP_CHEATS = Object.freeze({
   oneHitKill: false,
   showAnswer: false,
   skipQuiz: false,
-  unlockAllTiers: false,
 });
 
 const NOOP_ADMIN = Object.freeze({

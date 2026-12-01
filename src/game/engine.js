@@ -1,17 +1,12 @@
 import { CARDS, MONSTERS, NORMAL_MONSTERS, RELICS, cardDetails } from './catalog.js';
 import { random, shuffle } from './random.js';
 import { buildDungeonMap, routeLinked } from './dungeonMap.js';
-import { acceptsAnswer, isCorrectAnswer, makeQuestion, nextQuestion, questionById } from './quiz.js';
+import { acceptsAnswer, isCorrectAnswer, makeMatchingQuestion, makeQuestion, matchingSources, nextQuestion, questionById, wordHistoryKey } from './quiz.js';
 import { validWordbooks } from './wordbooks.js';
 import { TIERS } from '../vocabulary.js';
 
 export function emptyProgress() {
   return { version: 1, run: null, review: null, learning: { entries: {}, attempts: 0, correct: 0, runs: 0, clears: {}, unlocked: [] } };
-}
-// Old victories also open earlier tiers; unfinished legacy runs remain resumable.
-export function unlockedTierIds(progress) {
-  const highest = TIERS.reduce((max, tier, i) => progress.learning.clears[tier.id] > 0 ? i : max, -1);
-  return TIERS.slice(0, Math.min(TIERS.length, highest + 2)).map((tier) => tier.id);
 }
 const relicLevel = (run, id) => run.relics.find((r) => r.id === id)?.level ?? 0;
 const rng = (run) => () => random(run);
@@ -29,10 +24,11 @@ function addCard(run, type) {
   return card;
 }
 
-function createRun(tier, seed) {
+function createRun(tier, seed, quizScope) {
   const run = { tier, rng: seed >>> 0, seed: seed >>> 0, phase: 'map', floor: -1, lane: 1, visited: [],
     hp: 72, maxHp: 72, gold: 35, deck: [], relics: [{ id: 'bastion', level: 1 }], nextCard: 0,
-    battle: null, reward: null, service: null, result: null, fights: 0, answers: 0, correct: 0, encounterHistory: [] };
+    battle: null, reward: null, service: null, result: null, fights: 0, answers: 0, correct: 0, encounterHistory: [],
+    quizScope, quizHistory: {} };
   for (const type of ['strike', 'strike', 'strike', 'guard', 'guard', 'heavy', 'twin', 'heal', 'empower', 'weaken', 'focus', 'flow']) addCard(run, type);
   run.map = generateMap(run);
   return run;
@@ -199,15 +195,13 @@ function makeReward(progress, nodeType) {
 function finishRun(progress, won) {
   const run = progress.run;
   const isSchool = TIERS.some((tier) => tier.id === run.tier);
-  const previouslyOpen = unlockedTierIds(progress);
   const unlocked = won && isSchool && !progress.learning.unlocked.includes('oath');
   if (won) {
     const clears = isSchool ? progress.learning.clears : (progress.learning.bookClears ??= {});
     clears[run.tier] = (clears[run.tier] ?? 0) + 1;
     if (unlocked) progress.learning.unlocked.push('oath');
   }
-  const unlockedTier = won ? unlockedTierIds(progress).find((id) => !previouslyOpen.includes(id)) ?? null : null;
-  run.result = { won, cards: run.deck.length, relics: run.relics.length, unlocked, unlockedTier };
+  run.result = { won, cards: run.deck.length, relics: run.relics.length, unlocked };
   run.phase = 'result';
   run.deck = [];
   run.relics = [];
@@ -231,10 +225,10 @@ export function gameReducer(current, action) {
   const { wordbooks, ...mutableProgress } = current;
   if (action.type === 'START') {
     const custom = wordbooks?.some((book) => book.id === action.tier);
-    if ((!custom && !unlockedTierIds(current).includes(action.tier)) || !Number.isInteger(action.seed)) return current;
+    if ((!custom && !TIERS.some(({ id }) => id === action.tier)) || !Number.isInteger(action.seed)) return current;
     const next = structuredClone(mutableProgress);
     if (wordbooks) next.wordbooks = wordbooks;
-    next.run = createRun(action.tier, action.seed);
+    next.run = createRun(action.tier, action.seed, custom ? undefined : 'cumulative');
     next.learning.runs++;
     return next;
   }
@@ -242,6 +236,15 @@ export function gameReducer(current, action) {
   if (wordbooks) next.wordbooks = wordbooks;
   const run = next.run;
   const books = next.wordbooks ?? [];
+  if (run && !run.quizHistory) {
+    // Older saves only contain the question history of the active battle.
+    const used = run.battle?.used ?? [];
+    const lastOrder = run.answers + Number(Boolean(run.battle?.pending));
+    run.quizHistory = Object.fromEntries(used.map((id, index) => [
+      wordHistoryKey(questionById(id, books)),
+      { floor: run.floor, order: Math.max(1, lastOrder - used.length + index + 1) },
+    ]));
+  }
   switch (action.type) {
     case 'ADD_WORDBOOK': {
       const updated = [...books, action.book];
@@ -260,12 +263,23 @@ export function gameReducer(current, action) {
       if (ids.length > 1) next.review.session = { ids: [...ids], index: 0 };
       break;
     }
+    case 'REVIEW_MATCH_START': {
+      const { ids } = action;
+      if (!matchingSources(ids, books) || !ids.every((id) => next.learning.entries[id]?.wrong > 0) ||
+          !Number.isInteger(action.seed)) return current;
+      next.review = { question: makeMatchingQuestion(ids, rng({ rng: action.seed >>> 0 })), feedback: null };
+      break;
+    }
     case 'REVIEW_ANSWER': {
       const review = next.review;
       if (!review || review.feedback || review.question.id !== action.id || !acceptsAnswer(review.question, action.answer)) return current;
       const correct = isCorrectAnswer(review.question, action.answer, books);
-      recordAnswer(next, review.question, correct);
-      review.feedback = { correct, answer: action.answer };
+      if (review.question.mode === 'matching') {
+        review.question.pairs.forEach((id, index) => recordAnswer(next, { id }, id === action.answer[index]));
+      } else {
+        recordAnswer(next, review.question, correct);
+      }
+      review.feedback = { correct, answer: structuredClone(action.answer) };
       break;
     }
     case 'REVIEW_NEXT': {
@@ -303,8 +317,21 @@ export function gameReducer(current, action) {
       const b = run.battle;
       const card = run.deck.find((c) => c.uid === action.uid);
       if (!card || !b.hand.includes(card.uid) || CARDS[card.type].cost > b.energy) return current;
-      const question = nextQuestion(run.tier, b.used, rng(run), books);
+      const ordinal = run.answers + 1;
+      const room = currentRoute(run);
+      const challenge = b.used.length === 0 && (room.type === 'elite' || room.type === 'boss');
+      const fourth = ordinal % 4 === 0;
+      const formats = fourth ? (ordinal % 8 === 0 ? ['phrase', 'spelling'] : ['spelling', 'phrase']) : [];
+      const question = nextQuestion(run.tier, b.used, rng(run), books, formats, next.learning.entries, {
+        scope: run.quizScope ?? 'cumulative',
+        history: run.quizHistory,
+        floor: run.floor,
+        review: fourth && !challenge,
+        challenge,
+      });
       if (!question) return current; // No valid item: never consume a card for a broken question.
+      const key = wordHistoryKey(questionById(question.id, books));
+      run.quizHistory = { ...run.quizHistory, [key]: { floor: run.floor, order: ordinal } };
       b.energy -= CARDS[card.type].cost;
       b.hand = b.hand.filter((uid) => uid !== card.uid);
       if (question.recycled) b.used = [];

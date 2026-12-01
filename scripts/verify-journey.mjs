@@ -8,7 +8,8 @@ import assert from 'node:assert/strict';
 import {chromium} from 'playwright';
 import {CARDS,cardDetails} from '../src/game/catalog.js';
 import {intentFor,reachableNodes} from '../src/game/engine.js';
-import {QUESTION_BANK,questionById} from '../src/game/quiz.js';
+import {QUESTION_BANK} from '../src/game/quiz.js';
+import {answerBattleQuestion} from './quiz-browser-answers.mjs';
 import {writeFileSync} from 'node:fs';
 
 const browser=await chromium.launch({...(process.env.CHROMIUM_PATH?{executablePath:process.env.CHROMIUM_PATH}:{}),headless:true,args:['--no-sandbox','--disable-dev-shm-usage','--enable-unsafe-swiftshader','--disable-background-timer-throttling']});
@@ -116,7 +117,7 @@ try{
         },{},{timeout:20000});
       }
     }else if(b.pending){
-      await page.locator('.quiz-options button:not(:disabled)').first().waitFor();
+      await page.locator('.battle-quiz-dock [data-initial-focus]:not(:disabled)').first().waitFor();
       if(!restored){
         const old=structuredClone(b.pending),energy=b.energy;
         assert.equal(await page.locator('.battle-quiz-backdrop').count(),0,'Inline dock quiz never covers the battlefield');
@@ -144,11 +145,11 @@ try{
         const resumed=await read();assert.deepEqual(resumed.run.battle.pending,old);assert.equal(resumed.run.battle.energy,energy);
         restored=true;console.log('unanswered quiz reload: returning player tutorial in 새 모험 + direct 이어하기 preserved exact quiz');
       }
-      const q=b.pending.question,answer=q.options.find(s=>questionById(q.id).answers.includes(s));
-      await page.locator('.quiz-options button').nth(q.options.indexOf(answer)).click();
+      await answerBattleQuestion(page, b.pending.question);
     }else{
       await settle();
       if(!battleShot){
+        await page.locator('.battle-stage > .combat-hud.is-slim').waitFor({ timeout: 25000 });
         const initialBattleState = await page.evaluate(() => {
           const hud = document.querySelector('.battle-stage > .combat-hud.is-slim')?.getBoundingClientRect();
           const field = document.querySelector('.battlefield')?.getBoundingClientRect();

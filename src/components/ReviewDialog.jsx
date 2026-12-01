@@ -1,6 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { TIERS } from '../vocabulary.js';
 import { learningRows, learningStats, questionType, reviewStatus, wrongRows } from '../game/learning.js';
+import { findMatchingIds } from '../game/quiz.js';
+import MatchingQuiz from './MatchingQuiz.jsx';
 import { normalizeText } from '../game/wordbooks.js';
 import { navigateGameButtons } from './AdventureDialog.jsx';
 import QuizPanel from './QuizPanel.jsx';
@@ -47,6 +49,8 @@ export default function ReviewDialog({ progress, dispatch, error, onClose }) {
     (status === 'all' || entry.active === (status === 'needed')) &&
     normalizeText(`${question.word.term} ${question.word.meaning}`).includes(search));
 
+  const matchingIds = findMatchingIds(visible.map(({ question }) => question.id), progress.learning.entries, wordbooks);
+
   useEffect(() => { if (!dialog.current.open) dialog.current.showModal(); }, []);
   useEffect(() => {
     const target = dialog.current.querySelector('[data-initial-focus]:not(:disabled)');
@@ -58,7 +62,7 @@ export default function ReviewDialog({ progress, dispatch, error, onClose }) {
       body.current.scrollTop = 0;
       target?.focus();
     }
-  }, [review?.question.id, !!review?.feedback]);
+  }, [review?.question.id, review?.question.mode, !!review?.feedback]);
   const requestClose = () => transition(() => dialog.current.close());
 
   async function download(format) {
@@ -87,11 +91,16 @@ export default function ReviewDialog({ progress, dispatch, error, onClose }) {
           <button className="game-secondary" onClick={() => dispatch({ type: 'REVIEW_CLOSE' })}>← 오답 목록</button>
           {review.session && <p role="status">연속 복습 {review.session.index + 1} / {review.session.ids.length}</p>}
         </div>
-        <QuizPanel question={review.question} feedback={review.feedback} wordbooks={wordbooks} cardName="오답 복습"
+        {review.question.mode === 'matching' ? <MatchingQuiz key={review.question.id}
+          question={review.question} feedback={review.feedback} wordbooks={wordbooks}
+          showAnswerHint={ADMIN_MODE && admin.cheats.showAnswer}
+          onAnswer={(answer) => dispatch({ type: 'REVIEW_ANSWER', id: review.question.id, answer })}
+          onContinue={() => dispatch({ type: 'REVIEW_CLOSE' })} />
+        : <QuizPanel question={review.question} feedback={review.feedback} wordbooks={wordbooks} cardName="오답 복습"
           showAnswerHint={ADMIN_MODE && admin.cheats.showAnswer}
           continueLabel={review.session && review.session.index + 1 < review.session.ids.length ? '다음 문제' : '목록으로 돌아가기'}
           onAnswer={(answer) => dispatch({ type: 'REVIEW_ANSWER', id: review.question.id, answer })}
-          onContinue={() => dispatch({ type: 'REVIEW_NEXT', id: review.question.id, seed: seed() })} />
+          onContinue={() => dispatch({ type: 'REVIEW_NEXT', id: review.question.id, seed: seed() })} />}
       </div> : <>
         <div className="review-controls review-toolbar">
           <label className="review-field">학습 범위
@@ -125,6 +134,12 @@ export default function ReviewDialog({ progress, dispatch, error, onClose }) {
         </div>
         <div className="review-controls review-list-heading">
           <p role="status">{visible.length}문제 · 두 번 연속 맞히면 복습 완료</p>
+          <button className="game-secondary" disabled={!matchingIds.length} data-review-action="matching"
+            title={!matchingIds.length ? '같은 단어장에서 짝지을 수 있는 오답이 3개 필요해요.' : undefined}
+            onClick={() => {
+              opener.current = 'matching';
+              dispatch({ type: 'REVIEW_MATCH_START', ids: matchingIds, seed: seed() });
+            }}>짝 맞추기</button>
           <button className="game-primary" disabled={!visible.length} data-review-action="session"
             onClick={() => {
               opener.current = 'session';

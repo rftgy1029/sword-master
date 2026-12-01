@@ -129,7 +129,7 @@ function GameApp({ settings, setSettings }) {
   const swing = useRef(null);
   const reducedMotion = settings.backgroundMotion !== 'normal';
 
-  const needs3d = !standaloneVocabulary && settings.renderer !== '2d' && !graphics.unavailable;
+  const needs3d = !standaloneVocabulary && !graphics.unavailable;
   const embeddedBundle = isEmbeddedAssetBundle();
   const needsPreload = needs3d && !embeddedBundle;
   const [preloadAttempt, setPreloadAttempt] = useState(0);
@@ -308,7 +308,7 @@ function GameApp({ settings, setSettings }) {
   function returnToGameFromVocabulary() {
     const homeUrl = buildGameHomeUrl(window.location.href);
     try { window.history.replaceState(null, '', homeUrl); } catch {}
-    if (settings.renderer !== '2d' && !graphics.unavailable) {
+    if (!graphics.unavailable) {
       if (!isEmbeddedAssetBundle() && !isTitlePreloadReady()) {
         setTitleSceneReady(false);
         setPreloadState((prev) => ({ ...prev, ready: false, status: 'loading', error: '' }));
@@ -435,9 +435,6 @@ function GameApp({ settings, setSettings }) {
               error={preloadState.error}
               activeQuality={settings.graphicsQuality}
               onRetry={() => setPreloadAttempt((n) => n + 1)}
-              onUse2d={() => {
-                graphics.reportFailure();
-              }}
             />
           )}
           {needs3d && !downloadVisible && graphics.perfSuggestion && (

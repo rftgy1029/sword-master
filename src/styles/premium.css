@@ -57,9 +57,6 @@ kbd { border-color:#586c50; border-radius:4px; background:#1b291f; color:#d0d8c3
 .scene-loading>span { width:18px; height:18px; border:1px solid #657650; border-top-color:#e4c889; border-radius:50%; animation:scene-spin 1s linear infinite; }
 @keyframes scene-spin { to { transform:rotate(360deg); } }
 .combat-scene>.scene-view { position:absolute; inset:0; }
-.painted-scene { position:relative; height:100%; min-height:130px; background:radial-gradient(ellipse at 50% 70%,#6c74514d,transparent 60%),linear-gradient(#14241d,#263b2c); overflow:hidden; }
-.painted-scene img { position:absolute; bottom:9%; left:22%; height:58%; width:auto; filter:drop-shadow(8px 8px 5px #0006); }
-.painted-arch { position:absolute; height:80%; width:26%; left:50%; bottom:5%; border:15px solid #606b4f; border-bottom:0; border-radius:50% 50% 0 0; box-shadow:0 0 0 8px #34432e,inset 0 0 50px #0009; background:#0c1912; }
 .location-scene { height:220px; margin:20px 0 26px; border-radius:14px; overflow:hidden; border:1px solid #73805b40; }
 .tier-scene { height:175px; margin-bottom:24px; }
 
@@ -89,7 +86,6 @@ dialog::backdrop,.game-dialog::backdrop,.settings-dialog::backdrop,.vocabulary-d
 .tier-choice[aria-pressed="true"] { background:linear-gradient(150deg,#465536,#283e27); box-shadow:0 0 0 1px #e8c47b66,inset 0 1px #ffffff16; animation:none; }
 .tier-choice strong { font-size:calc(15px * var(--text-scale)); }
 .tier-condition { font-size:10px; color:#c9d4b8; }
-.tier-choice.is-locked { opacity:.58; }
 .tier-crest { filter:drop-shadow(0 3px 8px #0004); }
 .adventure-brief { border:0; border-radius:12px; background:#263b2966; padding:18px; gap:18px; }
 .adventure-brief p { font-size:13px; }

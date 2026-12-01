@@ -6,7 +6,7 @@
 
 기본 장면은 **Three.js + React Three Fiber의 실제 3D**입니다. 용사와 몬스터 12종, 던전·입장·경로·보상·휴식·대장간·결과 장면을 입체로 구성하고 전체 UI를 같은 녹색·아이보리·금색 규칙으로 개편했습니다. 모바일 퀴즈는 큰 세로 선택지를 사용합니다. [구현과 검증 기록](docs/UI_3D_IMPLEMENTATION.md) · [실행한 계획](docs/UI_3D_UPGRADE_PLAN.md)
 
-설정에서 입체·간편 화면과 그래픽 품질을 고릅니다. 그래픽 오류 시 기존 저장을 유지하며 2D 일러스트 화면으로 복구합니다. 몬스터 모델 생성 코드는 `scripts/create_3d_assets.py`, 용사(Kenney Mini Characters, CC0) 변환 코드는 `scripts/import_kenney_hero.py`, 던전 부품(Kenney Mini Dungeon, CC0) 묶음 코드는 `scripts/build_kenney_dungeon.py`, GLB와 자산 목록은 `public/models/`에 있습니다. [전투 화면](docs/screenshots/3d-battle-production.png)
+게임과 연습 전투는 3D로 표시하며 설정에서 그래픽 품질을 고릅니다. 몬스터 모델 생성 코드는 `scripts/create_3d_assets.py`, 용사(Kenney Mini Characters, CC0) 변환 코드는 `scripts/import_kenney_hero.py`, 던전 부품(Kenney Mini Dungeon, CC0) 묶음 코드는 `scripts/build_kenney_dungeon.py`, GLB와 자산 목록은 `public/models/`에 있습니다. [전투 화면](docs/screenshots/3d-battle-production.png)
 
 ## 실행
 
@@ -31,11 +31,12 @@ npm run preview
 
 ## 플레이와 학습
 
-- **새 모험**은 다섯 티어와 입장 버튼을 한 화면에 표시합니다. 모바일은 짧은 행으로 배치하고, 내 단어장은 선택 메뉴에서 고르며, 모험 안내는 펼쳐볼 수 있습니다. 티어를 고르면 던전 입장 연출을 거쳐 8층 경로가 열립니다. 전투·보물·휴식·대장간을 거쳐 보스를 상대합니다. 첫 모험은 브론즈에서 시작하며, 해당 티어의 보스를 쓰러뜨리면 다음 티어가 열립니다.
+- **새 모험**에서는 처음부터 다섯 학교 티어 중 하나 또는 내 단어장을 선택할 수 있습니다. 학교 티어는 하위 티어 단어를 모두 포함합니다. 예를 들어 실버를 선택하면 브론즈를 포함한 290개 단어에서 출제합니다.
 - **던전 경로**에서는 3D 지도의 빛나는 방 전체를 클릭하거나 같은 화면의 ‘다음 경로 선택’ 버튼으로 이동합니다. PC는 지도 옆, 모바일은 지도 아래에 이동 가능한 경로를 표시하며, 전체 8층 목록은 펼쳐볼 수 있습니다.
 - **브론즈 클리어 설문 안내**는 승리 결과의 ‘타이틀로 돌아가기’를 누르면 타이틀 위에 자동으로 표시됩니다. 닫기·나중에 할게요·Esc로 돌아갈 수 있고, 다른 화면을 닫을 때 다시 표시되지 않습니다. 설문 주소는 `src/survey.js`의 `SURVEY_FORM_URL`에서 연결하며, 주소가 없으면 설문 주소 준비 중 안내를 표시합니다. `npm run test:survey`로 자동 표시·모바일·다른 티어와 패배의 제외 조건을 검증할 수 있습니다.
-- **전투**는 매 턴 에너지 3과 카드 5장으로 시작합니다. 카드를 고르면 에너지를 쓰고, 뜻·유의어·반의어 퀴즈를 맞히면 카드 효과가 발동합니다. 전투 보상으로 덱에 카드를 추가하거나 유물을 얻고, 휴식이나 대장간에서 강화할 수 있습니다.
-- **전투 표시**는 PC 24px·모바일 22px 체력바와 타격에 맞춘 피해 잔상, 에너지 구슬 3개와 현재 선택 가능한 손패 수를 보여줍니다. 3D·2D 모두 캐릭터 머리 위에 다음 행동과 상태 아이콘을 표시하며, 상태 아이콘을 누르거나 키보드로 초점을 옮기면 효과와 지속 시간을 확인할 수 있습니다.
+- **전투**는 매 턴 에너지 3과 카드 5장으로 시작합니다. 카드를 고르면 에너지를 쓰고, 퀴즈를 맞히면 카드 효과가 발동합니다. 정예와 보스 전투의 첫 문제는 문장 빈칸 또는 뜻을 보고 영어를 직접 입력하는 형태입니다. 전투 보상으로 덱에 카드를 추가하거나 유물을 얻고, 휴식이나 대장간에서 강화할 수 있습니다.
+- **복습 출제**는 처음 보는 단어를 우선합니다. 1층에 나온 단어는 2·3층을 건너뛰고 4층부터 다시 나올 수 있습니다. 매 네 번째 카드 문제는 복습 가능한 약점 단어를 우선하고, 강적전 첫 문제와 겹치면 직접 입력을 우선합니다. 범위가 작아 출제 후보가 부족할 때는 가장 오래전에 나온 단어부터 다시 사용합니다.
+- **전투 표시**는 PC 24px·모바일 22px 체력바와 타격에 맞춘 피해 잔상, 에너지 구슬 3개와 현재 선택 가능한 손패 수를 보여줍니다. 캐릭터 머리 위에 다음 행동과 상태 아이콘을 표시하며, 상태 아이콘을 누르거나 키보드로 초점을 옮기면 효과와 지속 시간을 확인할 수 있습니다.
 - **단어장**에서는 모든 티어의 누적 범위를 조회할 수 있습니다. 브론즈 64개, 실버 290개, 골드 741개, 플래티넘 969개, 마스터 1,000개입니다. 단어·뜻·유의어·반의어는 선생님이 검수를 마친 자료입니다. 전투에서는 선택한 티어 범위의 모든 단어가 뜻 문제로 나옵니다(1,000개 단어·1,048문제). 72개 단어는 직접 만든 선택지, 나머지는 같은 품사·티어 단어의 뜻 중 정답과 뜻이 겹치지 않는 것을 자동으로 고른 선택지이며, 유의어·반의어 문제는 24개 단어에서 나옵니다. [단어 자료와 검색 방식](docs/vocabulary.md)
 - **설문 참여**는 학교 티어(브론즈 이상)를 한 번이라도 클리어한 브라우저의 타이틀 메뉴에만 나타나며, 선생님의 사용자 경험 조사 구글폼을 새 탭으로 엽니다. 폼 주소는 `src/survey.js`의 `SURVEY_FORM_URL`에 넣습니다. 비어 있으면 ‘설문 주소 준비 중’으로 잠기고, `https://forms.gle/…`·`https://docs.google.com/forms/…` 주소만 링크로 엽니다.
 - **이어하기와 오답 복습**에 쓰이는 진행 상태, 학습 기록, 클리어 기록은 같은 브라우저에 저장합니다. 퀴즈나 해설을 열어 둔 채 종료해도 해당 상태에서 이어갈 수 있습니다. 화면 설정도 같은 브라우저에 저장됩니다.
@@ -74,9 +75,8 @@ npm run preview
 | `src/App.jsx`, `src/menuNavigation.js` | 타이틀 메뉴와 키보드 초점 처리 |
 | `src/components/AdventureDialog.jsx`, `src/components/QuizPanel.jsx` | 티어 선택, 경로, 전투·퀴즈, 보상과 결과 UI |
 | `src/game/engine.js`, `catalog.js`, `quiz.js`, `storage.js` | 전투 규칙, 카드·유물 데이터, 출제 및 진행 상태 저장 |
-| `src/components/SceneView.jsx`, `src/game/three/` | 3D 장면·관절 애니메이션·기술·품질 설정과 간편 화면 연결 |
+| `src/components/SceneView.jsx`, `src/game/three/` | 3D 장면·관절 애니메이션·기술·품질 설정 |
 | `src/styles/dusk.css`, `src/titleWords.js`, `src/components/ui/SwordLogo.jsx` | 황혼 색·Galmuri 글꼴의 화면 디자인, 단어로 고르는 타이틀 메뉴, 칼 모양 로고 |
-| `src/game/titleScene.js`, `entranceScene.js`, `combatScene.js` | 간편 화면용 Phaser 타이틀·입장·전투 렌더링 |
 | `src/vocabulary.js`, `src/data/vocabulary.json` | 티어별 단어 자료와 검색 |
 | `assets/maps/`, `assets/source/`, `assets/illustrations/` | Tiled 맵·Pixelorama 보관 원본과 2D 일러스트 |
 | `public/models/`, `scripts/create_3d_assets.py`, `scripts/import_kenney_hero.py` | 실제 3D GLB·자산 목록, 몬스터 생성 코드와 Kenney 용사 변환 코드 |
@@ -84,7 +84,7 @@ npm run preview
 | `src/game/three/kenneyDungeon.js`, `scripts/build_kenney_dungeon.py` | Kenney 던전 부품 배치와 `dungeon-kit.glb` 생성 |
 | `src/styles/premium.css`, `src/components/ui/` | 공통 UI 규칙과 벡터 아이콘 |
 
-React와 JavaScript가 게임 상태와 UI를 관리하고, Three.js가 입체 장면과 기술 효과를 그립니다. Phaser는 간편 화면에 사용합니다. Vite로 개발 서버와 배포 빌드를 실행합니다. 용사 Pixelorama 원본을 수정한 뒤 `npm run assets:hero`로 PNG를 갱신하고 `npm run assets:check`로 일치 여부를 확인할 수 있습니다. [용사 에셋 안내](assets/source/README.md)
+React와 JavaScript가 게임 상태와 UI를 관리하고, Three.js가 입체 장면과 기술 효과를 그립니다. Phaser는 카드 배분 연출에 사용합니다. Vite로 개발 서버와 배포 빌드를 실행합니다. 용사 Pixelorama 원본을 수정한 뒤 `npm run assets:hero`로 PNG를 갱신하고 `npm run assets:check`로 일치 여부를 확인할 수 있습니다. [용사 에셋 안내](assets/source/README.md)
 
 
 ## 검증

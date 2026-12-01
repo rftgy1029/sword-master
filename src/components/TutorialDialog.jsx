@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { CARDS, MONSTERS } from '../game/catalog.js';
 import { gameReducer, intentFor } from '../game/engine.js';
 import { questionById } from '../game/quiz.js';
-import { heroImage, MONSTER_ROWS, monsterSheet } from '../game/spriteAssets.js';
+import CombatScene from './CombatScene.jsx';
 import { createPracticeBattle } from '../game/tutorial.js';
 import { Card, navigateGameButtons } from './AdventureDialog.jsx';
 import BattleQuizDock from './BattleQuizDock.jsx';
@@ -46,7 +46,6 @@ export default function TutorialDialog({ replay, onClose }) {
   const card = deck[0];
   const attack = CARDS[card.type];
   const monster = MONSTERS[enemy.type];
-  const sprite = MONSTER_ROWS.indexOf(monster.art);
   const finished = turn > 1;
   const { step, title, hint } = lessonFor(battle, attack, replay);
   const word = feedback && questionById(feedback.question.id).word;
@@ -88,9 +87,7 @@ export default function TutorialDialog({ replay, onClose }) {
             block={enemy.block} motionPreference={settings.backgroundMotion} />
         </div>
         <div className="tutorial-duel" aria-hidden="true">
-          <img src={heroImage} alt="" />
-          <span style={{ backgroundImage: `url("${monsterSheet}")`, backgroundPosition: `${(sprite % 4) * 100 / 3}% ${Math.floor(sprite / 4) * 50}%` }} />
-          {feedback?.correct && <b className="tutorial-damage">−{battle.effect.amount}</b>}
+          <CombatScene enemy={enemy} effect={battle.effect} motionPreference={settings.backgroundMotion} studying={!!pending} />
         </div>
       </div>
       <section className="tutorial-lesson" aria-labelledby="tutorial-title">

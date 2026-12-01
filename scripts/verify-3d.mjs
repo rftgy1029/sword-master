@@ -131,12 +131,13 @@ await page.evaluate(() => {
 await hits('enemy:0');
 await page.setViewportSize({ width: 390, height: 844 });
 await controller((c) => c.getContext('webgl2').getExtension('WEBGL_lose_context').loseContext());
-await page.locator('.scene-view[data-renderer="2d"] canvas').waitFor({ timeout: 10000 });
+await page.getByText('3D 장면을 표시할 수 없어요.', { exact: true }).waitFor();
+assert.equal(await page.locator('.scene-view canvas').count(), 0);
 await hits('enemy:0,enemy:1');
 await completed();
 await cardButton('strike').click();
 await hits('enemy:0');
 await completed();
-console.log('high quality bloom, blocked hit, defeat, motion settings, resize and in-flight 3D → 2D recovery passed');
+console.log('high quality bloom, blocked hit, defeat, motion settings, resize and in-flight WebGL loss passed');
 console.log('ERRORS',errors);assert.deepEqual(errors,[]);
 await browser.close();

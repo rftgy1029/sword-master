@@ -3,7 +3,6 @@ import { recommendGraphicsQuality } from '../game/three/quality.js';
 import { SharedStageProvider } from './SharedStageContext.jsx';
 
 const GraphicsContext = createContext({
-  renderer: 'auto',
   graphicsQuality: 'balanced',
   backgroundMotion: 'normal',
   unavailable: false,
@@ -27,10 +26,6 @@ function GraphicsContextBridge({ baseValue, stageInfo, children }) {
 export function GraphicsProvider({ settings, children }) {
   const [unavailable, setUnavailable] = useState(false);
   const [recommendedQuality] = useState(() => recommendGraphicsQuality());
-
-  useEffect(() => {
-    setUnavailable(false);
-  }, [settings.renderer]);
 
   const reportFailure = useCallback(() => setUnavailable(true), []);
   const effectiveQuality = settings.graphicsQuality;

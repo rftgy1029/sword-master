@@ -37,8 +37,7 @@ dialog.game-dialog.tutorial-dialog::backdrop { background: #100b1bbf; }
   isolation: isolate;
   height: clamp(126px, 21vh, 190px);
   overflow: hidden;
-  background: linear-gradient(180deg, #170f2199, #30223b40 58%, #211927aa),
-    url('../../assets/maps/battle-ancient-hall-preview.png') center 56% / cover;
+  background: var(--plum);
 }
 .tutorial-status, .tutorial-enemy {
   position: absolute;
@@ -55,19 +54,8 @@ dialog.game-dialog.tutorial-dialog::backdrop { background: #100b1bbf; }
 .tutorial-status b { color: var(--sun); }
 .tutorial-enemy { right: 12px; width: min(46%, 170px); }
 .tutorial-enemy > strong { display: block; margin-bottom: 4px; }
-.tutorial-duel { position: absolute; inset: 0; display: flex; align-items: end; justify-content: space-around; }
-.tutorial-duel > :is(img, span) { width: min(30%, 146px); aspect-ratio: 1; object-fit: contain; }
-.tutorial-duel > span { background-size: 400% 300%; }
-.tutorial-damage {
-  position: absolute;
-  right: 16%;
-  bottom: 12%;
-  padding: 2px 8px;
-  border-radius: 6px;
-  background: #38191b;
-  color: #ffca8e;
-  font-size: calc(18px * var(--text-scale));
-}
+.tutorial-duel { position: absolute; inset: 0; }
+.tutorial-duel .combat-scene { width: 100%; height: 100%; }
 .tutorial-lesson { padding: 18px clamp(14px, 4vw, 28px) 24px; }
 .tutorial-progress { display: flex; gap: 5px; margin: 0 0 15px; list-style: none; padding: 0; }
 .tutorial-progress li {
@@ -107,10 +95,6 @@ dialog.game-dialog.tutorial-dialog::backdrop { background: #100b1bbf; }
     top: 6px;
     padding: 3px 7px;
     font-size: calc(10.5px * var(--text-scale));
-  }
-  .tutorial-duel > :is(img, span) {
-    width: 76px;
-    margin-bottom: 2px;
   }
   .tutorial-lesson { padding: 12px 14px max(16px, env(safe-area-inset-bottom)); }
 }

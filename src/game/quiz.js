@@ -1,5 +1,6 @@
 import { findVocabulary, TIERS } from '../vocabulary.js';
 import { shuffle } from './random.js';
+import { acceptsConstructedAnswer, constructedAnswers, CONSTRUCTED_MODES, makeConstructedQuestion, supportsFormat } from './quizFormats.js';
 import { MAX_TERM_LENGTH, normalizeText, validText } from './wordbooks.js';
 
 // Hand-made groups: meanings within a row are distinct for the source sense.
@@ -44,6 +45,14 @@ const RELATION_CHOICES = [
   ['be called upon to', 'ignore|agree with|take from', 'recognize|conflict with|provide with'],
   ['deprive A of B', 'agree with|ignore|be asked to', 'conflict with|recognize|be excused from'],
 ];
+
+const CHOICE_PROMPTS = new Map([
+  ['word-66ca4b8b0a78:meaning', 'They claim it is true.'],
+]);
+
+export function choicePrompt(source) {
+  return CHOICE_PROMPTS.get(source.id) ?? source.word.term;
+}
 
 export const QUIZ_TYPES = { meaning: '뜻', synonym: '유의어', antonym: '반의어' };
 const words = findVocabulary({ tier: 'master' });
@@ -197,9 +206,10 @@ function customQuestions(book) {
   return pool;
 }
 
-export function questionPool(tier, wordbooks = []) {
+export function questionPool(tier, wordbooks = [], scope = 'cumulative') {
   const book = wordbooks.find(({ id }) => id === tier);
   if (book) return customQuestions(book);
+  if (scope === 'tier') return reviewed.filter((q) => q.word.tier === tier);
   const tierIndex = TIERS.findIndex((t) => t.id === tier);
   const allowed = new Set(TIERS.slice(0, tierIndex + 1).map((t) => t.id));
   return reviewed.filter((q) => allowed.has(q.word.tier));
@@ -217,29 +227,170 @@ export function distractorsFor(template) {
   return [...template.meanings].filter(([key]) => !template.excludedMeanings.has(key)).map(([, meaning]) => meaning);
 }
 
-export function nextQuestion(tier, used, nextRandom, wordbooks) {
-  const pool = questionPool(tier, wordbooks);
+export const wordHistoryKey = (source) => normalizeAnswer(source.word.term);
+
+function adventureCandidates(pool, { history, floor, review }, entries) {
+  const fresh = [];
+  const due = [];
+  let oldest = [];
+  let oldestFloor = Infinity;
+  let oldestOrder = Infinity;
+  for (const source of pool) {
+    const key = wordHistoryKey(source);
+    const last = Object.hasOwn(history, key) ? history[key] : null;
+    if (!last) fresh.push(source);
+    else if (floor - last.floor >= 3) due.push(source);
+    else {
+      if (last.floor < oldestFloor || (last.floor === oldestFloor && last.order < oldestOrder)) {
+        oldestFloor = last.floor;
+        oldestOrder = last.order;
+        oldest = [];
+      }
+      if (last.floor === oldestFloor && last.order === oldestOrder) oldest.push(source);
+    }
+  }
+  if (review && due.length) {
+    const weakWords = new Set(pool.filter((q) => entries[q.id]?.active).map(wordHistoryKey));
+    const weak = due.filter((q) => weakWords.has(wordHistoryKey(q)));
+    return weak.length ? weak : due;
+  }
+  if (fresh.length) return fresh;
+  return due.length ? due : oldest;
+}
+
+export function nextQuestion(tier, used, nextRandom, wordbooks, formats = [], entries = {}, adventure) {
+  const pool = questionPool(tier, wordbooks, adventure?.scope);
+  const candidates = adventure ? adventureCandidates(pool, adventure, entries) : pool;
   const usedIds = new Set(used);
-  let available = pool.filter((q) => !usedIds.has(q.id));
+  let available = candidates.filter((q) => !usedIds.has(q.id));
   const recycled = available.length === 0;
-  if (recycled) available = pool;
+  if (recycled) available = candidates;
   if (!available.length) return null;
-  // Favor words not yet encountered, then allow other question types for them.
+  if (adventure?.challenge) {
+    // A relation question can share the selected word with its meaning question.
+    const keys = new Set(candidates.map(wordHistoryKey));
+    const meanings = pool.filter((q) => q.type === 'meaning' && keys.has(wordHistoryKey(q)));
+    const examples = meanings.filter((q) => supportsFormat(q, 'sentence'));
+    if (examples.length) {
+      const template = examples[Math.floor(nextRandom() * examples.length)];
+      return makeConstructedQuestion(template, 'sentence', nextRandom);
+    }
+    const template = meanings[Math.floor(nextRandom() * meanings.length)];
+    return { id: template.id, mode: 'typing', options: [], tier, scope: adventure.scope };
+  }
   const usedWords = new Set(pool.filter((q) => usedIds.has(q.id)).map((q) => q.wordId));
+  for (const mode of formats) {
+    const eligible = available.filter((source) => supportsFormat(source, mode));
+    if (!eligible.length) continue;
+    const unseen = eligible.filter((source) => !usedWords.has(source.wordId));
+    const preferred = unseen.length ? unseen : eligible;
+    const studied = preferred.filter((source) => entries[source.id]?.attempts);
+    const candidates = studied.length ? studied : preferred;
+    const template = candidates[Math.floor(nextRandom() * candidates.length)];
+    return { ...makeConstructedQuestion(template, mode, nextRandom), recycled };
+  }
+  // Favor words not yet encountered, then allow other question types for them.
   const unseen = available.filter((q) => !usedWords.has(q.wordId));
   if (unseen.length) available = unseen;
   const template = available[Math.floor(nextRandom() * available.length)];
   return { ...makeQuestion(template, nextRandom), recycled };
 }
 
+
+export function matchingSources(ids, wordbooks) {
+  if (!Array.isArray(ids) || ids.length !== 3) return null;
+  const sources = Array.from(ids, (id) => questionById(id, wordbooks));
+  if (!sources.every((source) => source?.type === 'meaning' && source.bookId === sources[0]?.bookId)) return null;
+  return ['term', 'meaning'].every((key) => new Set(sources.map((source) => normalizeAnswer(source.word[key]))).size === 3)
+    ? sources : null;
+}
+
+export function findMatchingIds(ids, entries, wordbooks) {
+  const books = new Map();
+  for (const id of ids) {
+    const source = questionById(id, wordbooks);
+    if (source?.type !== 'meaning' || !entries[id]?.wrong) continue;
+    const key = source.bookId ?? 'school';
+    if (!books.has(key)) books.set(key, []);
+    books.get(key).push(source);
+  }
+  let best = [];
+  let bestActive = -1;
+  for (const sources of books.values()) {
+    const byTerm = new Map();
+    const byMeaning = new Map();
+    // Find three disjoint pairs even when a word or meaning occurs in several rows.
+    function assign(term, visited) {
+      for (const source of byTerm.get(term)) {
+        const meaning = normalizeAnswer(source.word.meaning);
+        if (visited.has(meaning)) continue;
+        visited.add(meaning);
+        const current = byMeaning.get(meaning);
+        if (!current || assign(normalizeAnswer(current.word.term), visited)) {
+          byMeaning.set(meaning, source);
+          return true;
+        }
+      }
+      return false;
+    }
+    for (const source of [...sources].sort((a, b) => Number(entries[b.id].active) - Number(entries[a.id].active))) {
+      const term = normalizeAnswer(source.word.term);
+      if (!byTerm.has(term)) byTerm.set(term, []);
+      byTerm.get(term).push(source);
+    }
+    for (const term of byTerm.keys()) {
+      if (assign(term, new Set()) && byMeaning.size === 3) {
+        const selected = [...byMeaning.values()].map(({ id }) => id);
+        const active = selected.filter((id) => entries[id].active).length;
+        if (active > bestActive) {
+          best = selected;
+          bestActive = active;
+        }
+        break;
+      }
+    }
+    if (bestActive === 3) break;
+  }
+  return best;
+}
+
+export function makeMatchingQuestion(pairs, nextRandom) {
+  const options = shuffle(pairs, nextRandom);
+  if (options.every((id, i) => id === pairs[i])) options.push(options.shift());
+  return { id: pairs[0], mode: 'matching', pairs: [...pairs], options };
+}
+
 export function acceptsAnswer(question, answer) {
+  if (question.mode === 'matching') {
+    return Array.isArray(answer) && answer.length === 3 && new Set(answer).size === 3 &&
+      Array.from(answer).every((id) => question.options.includes(id));
+  }
+  if (CONSTRUCTED_MODES.includes(question.mode)) return acceptsConstructedAnswer(question, answer);
   return question.mode === 'typing' ? validText(answer, MAX_TERM_LENGTH) : question.options.includes(answer);
 }
 
+function typingAnswerTexts(question, source, wordbooks) {
+  if (!question.tier) return [source.word.term, ...(source.typingAnswers ?? [])];
+  const meaning = normalizeAnswer(source.word.meaning);
+  const alternatives = questionPool(question.tier, wordbooks, question.scope)
+    .filter((q) => q.type === 'meaning' && q !== source && normalizeAnswer(q.word.meaning) === meaning)
+    .map((q) => q.word.term);
+  return [source.word.term, ...alternatives];
+}
+
 export function isCorrectAnswer(question, answer, wordbooks) {
+  if (question.mode === 'matching') {
+    return acceptsAnswer(question, answer) && question.pairs.every((id, index) => id === answer[index]);
+  }
   if (typeof answer !== 'string') return false;
   const source = questionById(question.id, wordbooks);
   const normalized = normalizeAnswer(answer);
+  if (source && CONSTRUCTED_MODES.includes(question.mode)) {
+    return constructedAnswers(question, source).some((value) => normalizeAnswer(value) === normalized);
+  }
+  if (source && question.mode === 'typing') {
+    return typingAnswerTexts(question, source, wordbooks).some((value) => normalizeAnswer(value) === normalized);
+  }
   return source?.typing ? source.typingAnswers.has(normalized) :
     (source?.answers.some((s) => normalizeAnswer(s) === normalized) ?? false);
 }

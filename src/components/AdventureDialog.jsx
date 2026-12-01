@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { TIERS } from '../vocabulary.js';
 import { CARDS, MONSTERS, NODE_TYPES, RELICS, cardDetails, describeCard } from '../game/catalog.js';
-import { enemyAttackCue, enemyDamageImpacts, intentFor, reachableNodes, unlockedTierIds } from '../game/engine.js';
+import { enemyAttackCue, enemyDamageImpacts, intentFor, reachableNodes } from '../game/engine.js';
 import { questionById, questionPool } from '../game/quiz.js';
 import { cardRoleTone, liveCardEffects, previewCardPlay, summarizeCardEffect } from '../game/cardPreview.js';
 import { schoolClearCount } from '../survey.js';
@@ -22,7 +22,7 @@ import { createCombatAudio } from '../game/combatAudio.js';
 import { cardArtUrl } from '../game/cardArt.js';
 import GameIcon from './ui/GameIcon.jsx';
 import FloatingTooltip, { useTooltipTrigger } from './ui/FloatingTooltip.jsx';
-import RouteMap, { ROUTE_STATUS_TEXT, RouteLegend, RouteMiniMap } from './RouteMap.jsx';
+import RouteMap, { ROUTE_STATUS_TEXT, RouteLegend, RouteMiniMap, RouteOverview } from './RouteMap.jsx';
 import { ROUTE_LOOK, routeMapState } from '../game/routeMap.js';
 import { ADMIN_MODE, useAdmin } from '../admin/entry.js';
 import './adventure.css';
@@ -168,31 +168,54 @@ function Relic({ relic, children }) {
   </div></div>;
 }
 
-function DungeonMap({ run, onSelect, inspecting = false, motionPreference = 'normal' }) {
+function DungeonMap({ run, onSelect, onExpand, motionPreference = 'normal' }) {
   const section = useRef(null);
-  const routes = inspecting ? [] : reachableNodes(run);
+  const routes = reachableNodes(run);
   const reachable = new Set(routes.map((n) => n.id));
-  const map = useMemo(() => routeMapState(run, { inspecting }), [run, inspecting]);
+  const map = useMemo(() => routeMapState(run), [run]);
   const [destination, setDestination] = useState(null);
   const [highlight, setHighlight] = useState(null);
-  // 3D 보드가 준비되면 방들의 화면 위치(anchors)를 받아 DOM 버튼을 그 위에 겹친다. 실패·2D면 평면 지도 그대로.
+  // 3D 보드가 준비되면 방들의 화면 위치(anchors)를 받아 DOM 버튼을 그 위에 겹친다. 실패하면 평면 지도 그대로.
   const [boardReady, setBoardReady] = useState(false);
   const [anchors, setAnchors] = useState(null);
   const timer = useRef(null);
   const selecting = useRef(false);
+  const board = useRef(null);
+  const [viewFloor, setViewFloor] = useState(run.floor);
+  useEffect(() => {
+    const element = board.current;
+    if (!boardReady || !element) return;
+    const scrollTower = (event) => {
+      if (event.ctrlKey || event.shiftKey || !event.deltaY || selecting.current) return;
+      event.preventDefault();
+      const unit = event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? element.clientHeight : 1;
+      const floors = event.deltaY * unit / Math.max(120, element.clientHeight * .42);
+      setViewFloor(previous => Math.max(-1, Math.min(map.floors - 1, previous - floors)));
+    };
+    element.addEventListener('wheel', scrollTower, { passive: false });
+    return () => element.removeEventListener('wheel', scrollTower);
+  }, [boardReady, map.floors]);
   const shortcut = useRef(null);
   useEffect(() => () => { clearTimeout(timer.current); cancelShortcut(shortcut); }, []);
   const choose = (node) => {
-    if (selecting.current || inspecting || !reachable.has(node.id)) return;
+    if (selecting.current || !reachable.has(node.id)) return;
     selecting.current = true;
     setDestination(node);
     const still = motionPreference !== 'normal' || matchMedia('(prefers-reduced-motion: reduce)').matches;
     // 3D 탑에서는 기사가 계단·사다리를 오르는 시간(CLIMB_MS)만큼 기다렸다가 이동한다.
     timer.current = setTimeout(() => onSelect(node.id), still ? 0 : boardReady ? 660 : 420);
   };
+  const [touchPreview, setTouchPreview] = useState(null);
+  const pick = (node, event) => {
+    if (event.nativeEvent.pointerType === 'touch' && touchPreview !== node.id) {
+      setTouchPreview(node.id);
+      setHighlight(node.id);
+      return;
+    }
+    choose(node);
+  };
   // 전투 카드와 같은 방식: 숫자 키를 한 번 누르면 그 길을 고르고, 같은 키를 한 번 더 누르면 이동한다.
   useEffect(() => {
-    if (inspecting) return undefined;
     const onKeyDown = (event) => {
       const index = cardShortcutIndex(event);
       const root = section.current;
@@ -209,35 +232,35 @@ function DungeonMap({ run, onSelect, inspecting = false, motionPreference = 'nor
     document.addEventListener('keydown', onKeyDown);
     return () => document.removeEventListener('keydown', onKeyDown);
   });
+  const preview = highlight ?? touchPreview;
   // 갈 수 있는 곳은 오른쪽 버튼이 이미 보여 주므로, 아래 안내 칸은 그 밖의 장소를 살펴볼 때만 바뀐다.
   const shown = map.nodes.find((node) => node.id === highlight && node.status !== 'reachable');
   const floorLabel = (floor) => floor < 0 ? '입구' : `${floor + 1}층`;
   return <section ref={section} className="dungeon-map living-map" aria-label="던전 경로">
     <div className="map-layout">
-      <div className="map-overview"><RouteMap map={map} routes={routes} highlight={highlight} destination={destination}
-        onHighlight={setHighlight} onChoose={choose} anchors={boardReady ? anchors : null}
-        background={<SceneView mode="map" className={`route-board-scene${boardReady ? '' : ' is-pending'}`} routeMap={map} routeFocus={destination?.id ?? highlight}
-          routeDestination={destination} onAnchors={setAnchors} motionPreference={motionPreference} fallback={<span />}
+      <div ref={board} className="map-overview"><RouteMap map={map} routes={routes} highlight={preview} destination={destination}
+        onHighlight={setHighlight} onChoose={pick} anchors={boardReady ? anchors : null}
+        background={<SceneView mode="map" className={`route-board-scene${boardReady ? '' : ' is-pending'}`} routeMap={map} routeFocus={destination?.id ?? preview}
+          routeViewFloor={viewFloor} routeDestination={destination} onAnchors={setAnchors} motionPreference={motionPreference}
           onLoaded={() => setBoardReady(true)} onFailure={() => { setBoardReady(false); setAnchors(null); }} />} /></div>
       <aside className="map-selection" aria-label="경로 선택">
-        <div className="map-selection-head"><h4>{inspecting ? '지나온 길' : '어디로 갈까요?'}</h4>
-          <span className="map-floor-chip">{inspecting ? `${floorLabel(run.floor)} / 8층` : `${floorLabel(run.floor + 1)} / 8층`}</span></div>
-        {!inspecting && <div className="map-route-options" data-keyboard-group style={{ '--route-count': Math.max(1, routes.length) }}>
+        <div className="map-selection-head"><h4>어디로 갈까요?</h4>
+          <span className="map-floor-chip">{`${floorLabel(run.floor + 1)} / 8층`}</span></div>
+        <div className="map-route-options" data-keyboard-group style={{ '--route-count': Math.max(1, routes.length) }}>
           {routes.map((node, index) => <button key={node.id} data-node-id={node.id}
             className={`map-node map-route-option tone-${ROUTE_LOOK[node.type].tone}${highlight === node.id ? ' is-highlighted' : ''}${destination?.id === node.id ? ' is-destination' : ''}`}
             onFocus={() => setHighlight(node.id)} onMouseEnter={() => setHighlight(node.id)} onMouseLeave={() => setHighlight(null)}
-            disabled={!!destination} onClick={() => choose(node)} data-initial-focus={index === 0 ? '' : undefined}
+            disabled={!!destination} onClick={(event) => pick(node, event)} data-initial-focus={index === 0 ? '' : undefined}
             aria-label={`${node.floor + 1}층 ${node.lane + 1}번 경로, ${NODE_TYPES[node.type].name}, ${NODE_TYPES[node.type].hint}, 숫자 키 ${index + 1}`}>
             <span className="route-option-tile" data-order={index + 1}><GameIcon name={ROUTE_LOOK[node.type].icon}/></span>
-            <span className="route-option-text"><strong>{NODE_TYPES[node.type].name}</strong><small>{NODE_TYPES[node.type].hint}</small></span>
+            <span className="route-option-text"><strong>{touchPreview === node.id ? '이동하기' : NODE_TYPES[node.type].name}</strong><small>{NODE_TYPES[node.type].hint}</small></span>
             <span className="route-option-word" aria-hidden="true">{ROUTE_LOOK[node.type].word}</span>
           </button>)}
-        </div>}
-        {boardReady && <RouteMiniMap map={map} focus={destination?.id ?? highlight} />}
+        </div>
+        <RouteMiniMap map={map} focus={destination?.id ?? preview} onExpand={onExpand} />
         <p className="map-place-summary" aria-live="polite">
           {shown ? <><b>{floorLabel(shown.floor)} {NODE_TYPES[shown.type].name}</b> · {ROUTE_STATUS_TEXT[shown.status]}<br/><span>{NODE_TYPES[shown.type].hint}</span></>
-            : inspecting ? <><b>▸</b> 금빛 길이 지금까지 지나온 길이에요.</>
-              : <><b>▸</b> 주황색 칸만 갈 수 있어요. 숫자 키를 두 번 눌러도 돼요.</>}
+            : <><b>▸</b> 주황색 칸만 갈 수 있어요. 숫자 키를 두 번 눌러도 돼요.</>}
         </p>
         <RouteLegend />
       </aside>
@@ -285,8 +308,8 @@ function Battle({ run, wordbooks, dispatch, motionPreference, shortcutConfirm = 
   const b = run.battle;
   const graphics = useGraphics();
   useEffect(() => {
-    if (graphics.renderer !== '2d' && !graphics.unavailable) preloadCombatAssets({ priorityType: b.enemy.type });
-  }, [b.enemy.type, graphics.renderer, graphics.unavailable]);
+    if (!graphics.unavailable) preloadCombatAssets({ priorityType: b.enemy.type });
+  }, [b.enemy.type, graphics.unavailable]);
   const pending = b.pending;
   const feedback = b.feedback;
   const inQuiz = Boolean(pending || feedback);
@@ -433,7 +456,10 @@ function Battle({ run, wordbooks, dispatch, motionPreference, shortcutConfirm = 
       if (dispatch({ type: 'ADMIN_SKIP_PLAY_CARD', uid }) && canAnimate) setSkillBusy(true);
       return;
     }
-    dispatch({ type: 'SELECT_CARD', uid });
+    if (dispatch({ type: 'SELECT_CARD', uid })) {
+      clearTimeout(toastTimer.current);
+      setAnswerToast(null);
+    }
   };
 
   const handleAnswer = (answer) => {
@@ -590,7 +616,7 @@ function Battle({ run, wordbooks, dispatch, motionPreference, shortcutConfirm = 
             {run.relics.map((relic) => <BattleRelicChip key={relic.id} relic={relic} onInspect={onInspect} />)}
           </div>}
 
-          {answerToast && <div key={answerToast.id} className={`battle-answer-toast is-${answerToast.tone ?? 'correct'}`} role="status" aria-live="polite">
+          {!pending && answerToast && <div key={answerToast.id} className={`battle-answer-toast is-${answerToast.tone ?? 'correct'}`} role="status" aria-live="polite">
             <span className="toast-check" aria-hidden="true">{answerToast.tone === 'wrong' ? '✕' : '✓'}</span>
             <strong lang="en">{answerToast.term}</strong>
             <span className="toast-sep" aria-hidden="true">=</span>
@@ -951,19 +977,26 @@ function Services({ run, dispatch }) {
 }
 
 function TierSelection({ progress, dispatch, onStarted, onTutorial }) {
-  const admin = useAdmin();
   const transition = useSceneTransition();
   const selection = useRef(null);
   const startButton = useRef(null);
   const [tier, setTier] = useState('bronze');
+  const [armedTier, setArmedTier] = useState(null);
+  const enter = (id) => transition(() => {
+    if (dispatch({ type: 'START', tier: id, seed: seed() })) onStarted();
+  });
+  const pickTier = (id) => {
+    if (armedTier === id && tier === id) return enter(id);
+    setTier(id);
+    setArmedTier(id);
+  };
   const ongoing = progress.run && progress.run.phase !== 'result';
   const wordbooks = progress.wordbooks ?? [];
   const personal = wordbooks.some((book) => book.id === tier);
   const pool = questionPool(tier, wordbooks);
   const wordCount = new Set(pool.map((q) => q.wordId)).size;
-  const unlocked = ADMIN_MODE && admin.cheats.unlockAllTiers ? TIERS.map((t) => t.id) : unlockedTierIds(progress);
-  const selectedTier = TIERS.find((t) => t.id === tier) ?? { label: wordbooks.find((book) => book.id === tier)?.name, count: pool.length };
-  const selectedClears = personal ? (progress.learning.clears[tier] ?? 0) : (progress.learning.clears[tier] ?? 0);
+  const selectedName = wordbooks.find((book) => book.id === tier)?.name ?? tierLabel(tier);
+  const selectedClears = (personal ? progress.learning.bookClears : progress.learning.clears)?.[tier] ?? 0;
   return <section ref={selection} className="tier-selection" onKeyDown={(event) => navigateTiers(event, {
     tiers: [...selection.current.querySelectorAll('[data-tier]:not(:disabled)')], start: startButton.current, select: setTier,
   })}>
@@ -971,7 +1004,7 @@ function TierSelection({ progress, dispatch, onStarted, onTutorial }) {
       <div className="tier-selection-heading">
         <div className="tier-heading-copy">
           <h3>학습 범위 선택</h3>
-          <p className="tier-selection-help">{personal ? '내 단어장이 선택되어 있어요. 아래 버튼으로 입장하세요.' : unlocked.length === 1 ? '브론즈부터 보스를 쓰러뜨리면 다음 티어가 열립니다. 바로 입장해 보세요.' : '티어는 누적 학습 범위예요. 도전할 범위를 고르고 던전에 입장하세요.'}</p>
+          <p className="tier-selection-help">{personal ? '선택한 내 단어장으로 모험합니다.' : '선택한 티어와 그 아래 티어의 단어가 출제됩니다.'}</p>
         </div>
         <div className="tier-heading-actions">
           {wordbooks.length > 0 && <select className="tier-book-select" aria-label="내 단어장 선택" value={personal ? tier : ''} onChange={(event) => setTier(event.target.value || 'bronze')}>
@@ -983,24 +1016,24 @@ function TierSelection({ progress, dispatch, onStarted, onTutorial }) {
           </button>}
           <details className="tier-guide"><summary aria-label="모험 정보와 출제 안내"><span className="tier-guide-title">출제 </span>안내</summary><div className="tier-guide-content">
             <div className="adventure-brief"><p><span>시작 덱</span><strong>12장 · 에너지 3 · HP 72</strong></p><p><span>던전</span><strong>8층 · 갈림길 · 보스 1체</strong></p><p><span>출제 범위</span><strong>단어 {wordCount}개 · 문제 {pool.length}개</strong></p></div>
-            <p className="game-help">{personal ? '선택한 단어장에서 뜻 문제가 나옵니다. 클리어 기록은 내 단어장에 쌓입니다.' : '브론즈부터 보스를 쓰러뜨리면 다음 티어가 열립니다. 티어 범위의 모든 단어가 뜻 문제로 나오고, 일부 단어는 유의어·반의어 문제도 나옵니다. 전투 난도는 티어와 무관합니다.'}</p>
+            <p className="game-help">정예와 보스는 첫 문제에 답을 직접 입력합니다. 같은 단어는 두 층을 건너뛴 뒤 다시 나옵니다. 출제할 단어가 부족하면 더 일찍 나올 수 있습니다.</p>
           </div></details>
         </div>
       </div>
       <div className="adventure-tiers" role="group" aria-label="모험 티어" data-keyboard-group>
         {TIERS.map((t, i) => {
-          const isUnlocked = unlocked.includes(t.id);
           const isSelected = t.id === tier;
           const clears = progress.learning.clears[t.id] ?? 0;
-          return <button key={t.id} data-tier={t.id} className={`tier-choice tier-${t.id}${!isUnlocked ? ' is-locked' : ''}`} disabled={!isUnlocked} aria-pressed={isSelected} data-initial-focus={i === 0 ? '' : undefined} onClick={() => setTier(t.id)}
-            aria-label={`${t.label}, 누적 ${t.count.toLocaleString()}개 단어, ${!isUnlocked ? `${TIERS[i - 1].label} 클리어 후 해금` : isSelected ? '선택됨' : '선택 가능'}`}>
+          const countLabel = `누적 ${t.count.toLocaleString()}개 단어`;
+          return <button key={t.id} data-tier={t.id} className={`tier-choice tier-${t.id}`} aria-pressed={isSelected} data-initial-focus={i === 0 ? '' : undefined} onBlur={() => setArmedTier(null)} onClick={() => pickTier(t.id)}
+            aria-label={`${t.label}, ${countLabel}`}>
             <span className="tier-accent-bar" aria-hidden="true" />
             <span className="tier-crest-wrap"><TierCrest tier={t.id} /></span>
             <span className="tier-card-title"><strong>{t.label}</strong><small>{t.english}</small></span>
-            <span className="tier-word-count">누적 {t.count.toLocaleString()}개</span>
+            <span className="tier-word-count">{countLabel}</span>
             <small className="tier-condition">
-              <span className="tier-condition-full">{!isUnlocked ? `🔒 ${TIERS[i - 1].label} 클리어 후 해금` : isSelected ? '✓ 선택됨' : clears > 0 ? `★ 클리어 ${clears}회` : '선택 가능'}</span>
-              <span className="tier-condition-compact" aria-hidden="true">{!isUnlocked ? '🔒' : isSelected ? '✓ 선택' : clears > 0 ? `★${clears}` : '가능'}</span>
+              <span className="tier-condition-full">{armedTier === t.id ? (ongoing ? '다시 누르면 교체 후 입장' : '다시 누르면 입장') : isSelected ? '✓ 선택됨' : clears > 0 ? `★ 클리어 ${clears}회` : '선택 가능'}</span>
+              <span className="tier-condition-compact" aria-hidden="true">{armedTier === t.id ? '다시 눌러 입장' : isSelected ? '✓ 선택' : clears > 0 ? `★${clears}` : '가능'}</span>
             </small>
           </button>;
         })}
@@ -1031,19 +1064,19 @@ function TierSelection({ progress, dispatch, onStarted, onTutorial }) {
           <TierCrest tier={personal ? 'personal' : tier} />
           <div>
             <p className="game-eyebrow">선택한 범위로 입장</p>
-            <p aria-live="polite" aria-atomic="true"><strong>{selectedTier.label}</strong><span>{personal ? '단어' : '누적'} {selectedTier.count.toLocaleString()}개{!personal && ' 단어'}</span></p>
+            <p aria-live="polite" aria-atomic="true"><strong>{selectedName}</strong><span>단어 {wordCount.toLocaleString()}개</span></p>
           </div>
         </div>
-        <button ref={startButton} className="game-primary tier-start" aria-describedby={ongoing ? 'tier-restart-notice' : undefined} onClick={() => transition(() => { if (dispatch({ type: 'START', tier, seed: seed() })) onStarted(); })}>{ongoing ? '모험 교체 후 입장' : '던전 입장하기'} <span aria-hidden="true">▸</span></button>
+        <button ref={startButton} className="game-primary tier-start" aria-describedby={ongoing ? 'tier-restart-notice' : undefined} onClick={() => enter(tier)}>{ongoing ? '모험 교체 후 입장' : '던전 입장하기'} <span aria-hidden="true">▸</span></button>
       </div>
     </div></div>
   </section>;
 }
 
 function Result({ run, scopeLabel, progress, onClose }) {
-  const nextTier = TIERS.find((tier) => tier.id === run.result.unlockedTier);
-  const showSurveyNotice = run.result.won && TIERS.some(({ id }) => id === run.tier) && schoolClearCount(progress) === 1;
-  const hasUnlocks = (run.result.won && nextTier) || run.result.unlocked || showSurveyNotice;
+  const school = TIERS.some(({ id }) => id === run.tier);
+  const showSurveyNotice = run.result.won && school && schoolClearCount(progress) === 1;
+  const hasUnlocks = run.result.unlocked || showSurveyNotice;
   const weakCount = Object.values(progress.learning.entries).filter((e) => e.active).length;
   return <section className={`run-result phase-layout${run.result.won ? ' is-won' : ' is-lost'}`}>
     <div className="phase-scroll"><div className="phase-content result-stage">
@@ -1053,7 +1086,7 @@ function Result({ run, scopeLabel, progress, onClose }) {
           <p className="game-eyebrow">{run.result.won ? '석문 돌파' : '모험의 끝'}</p>
           <h3>{run.result.won ? '석문을 돌파했습니다' : '다음 도전을 준비하세요'}</h3>
           <div className="result-metrics">
-            <div><span>범위</span><strong>{scopeLabel}</strong></div>
+            <div><span>범위</span><strong>{scopeLabel}{school && (run.quizScope === 'tier' ? ' · 이 티어만' : ' · 하위 티어 포함')}</strong></div>
             <div><span>전투 승리</span><strong>{run.fights}회</strong></div>
             <div><span>단어 정답</span><strong>{run.correct} / {run.answers}</strong></div>
             <div><span>덱 · 유물</span><strong>{run.result.cards}장 · {run.result.relics}개</strong></div>
@@ -1062,7 +1095,6 @@ function Result({ run, scopeLabel, progress, onClose }) {
         </div>
       </div>
       {hasUnlocks && <div className="result-unlocks">
-        {run.result.won && nextTier && <div className="unlock-notice tier-unlock"><strong>{nextTier.label} 던전의 문이 열렸습니다</strong><small>다음 새 모험에서 선택할 수 있어요.</small></div>}
         {run.result.unlocked && <div className="unlock-notice"><strong>전설 카드 ‘불멸의 서약’ 해금</strong><small>다음 모험부터 카드 보상과 상점에 등장합니다.</small></div>}
         {showSurveyNotice && <div className="unlock-notice survey-unlock"><strong>타이틀 메뉴에 ‘설문 참여’가 열렸습니다</strong><small>직접 플레이해 본 느낌을 사용자 경험 조사로 들려주세요.</small></div>}
       </div>}
@@ -1076,7 +1108,6 @@ function Result({ run, scopeLabel, progress, onClose }) {
 export default function AdventureDialog({ progress, dispatch, error, newAdventure, onTutorial, onClose, motionPreference, shortcutConfirm = 'single', onOpenSettings }) {
   const dialog = useRef(null);
   const transition = useSceneTransition();
-  const requestClose = () => transition(() => dialog.current.close());
   const [animateBattle, setAnimateBattle] = useState(false);
   const battleMenu = useRef(null);
   const [choosing, setChoosing] = useState(newAdventure);
@@ -1086,13 +1117,27 @@ export default function AdventureDialog({ progress, dispatch, error, newAdventur
   const previousPhase = useRef(null);
   const run = progress.run;
   const activeInspect = run ? inspect : null;
+  const inspectionCloseLabel = {
+    deck: '덱 닫고 모험으로 돌아가기',
+    relics: '유물 닫고 모험으로 돌아가기',
+    map: '전체 경로 닫고 모험으로 돌아가기',
+  }[activeInspect];
+  const closeLabel = inspectionCloseLabel ?? '모험 닫고 타이틀로';
+  const requestClose = () => transition(() => {
+    if (inspectionCloseLabel) setInspect(null);
+    else dialog.current.close();
+  });
   useEffect(() => { if (!run && inspect) setInspect(null); }, [run, inspect]);
   const wordbooks = progress.wordbooks ?? [];
   const book = wordbooks.find(({ id }) => id === run?.tier);
   const scopeLabel = book?.name ?? tierLabel(run?.tier);
-  const entranceScope = book ? { id: 'personal', label: book.name, count: book.words.length } : TIERS.find(({ id }) => id === run?.tier);
   const returnToTitle = () => transition(() => dialog.current.close(run?.tier === 'bronze' && run.result?.won ? 'bronze-clear' : ''));
   const phase = choosing ? 'tier' : entering ? 'entry' : run?.phase;
+  const entranceScope = phase === 'entry' && run ? {
+    id: book ? 'personal' : run.tier,
+    label: scopeLabel,
+    count: new Set(questionPool(run.tier, wordbooks, run.quizScope).map((q) => q.wordId)).size,
+  } : null;
   const inCombat = phase === 'battle' && !activeInspect;
   const isMapView = activeInspect === 'map' || (!activeInspect && !choosing && phase === 'map');
   const isEntryView = !activeInspect && !choosing && phase === 'entry';
@@ -1191,15 +1236,14 @@ export default function AdventureDialog({ progress, dispatch, error, newAdventur
             {[['deck', `덱 ${run.deck.length}`], ['relics', `유물 ${run.relics.length}`], ['map', '경로']].map(([id, label]) =>
               <button key={id} className="game-secondary topbar-tab-btn" aria-pressed={activeInspect === id} onClick={() => transition(() => { setAnimateBattle(false); setInspect(activeInspect === id ? null : id); })}>{label}</button>)}
           </div>}
-          <button className="settings-close" aria-label="모험 닫고 타이틀로" title="모험 닫고 타이틀로" onClick={requestClose}>×</button>
+          <button className="settings-close" aria-label={closeLabel} title={closeLabel} data-initial-focus={inspectionCloseLabel ? true : undefined} onClick={requestClose}>×</button>
         </div>
       </header>
     )}
     {error && <p role="alert" className="game-save-error">{error}</p>}
     <div className={bodyClass}>
       {activeInspect === 'map' ? <section className="inspection is-map">
-        <button className="game-secondary inspect-back" data-initial-focus onClick={() => transition(() => setInspect(null))}>← 모험으로 돌아가기</button>
-        <DungeonMap run={run} inspecting motionPreference={motionPreference} />
+        <RouteOverview run={run} />
       </section>
         : activeInspect ? <section className="inspection phase-layout">
           <div className="phase-scroll"><div className="phase-content">
@@ -1209,18 +1253,18 @@ export default function AdventureDialog({ progress, dispatch, error, newAdventur
           </div></div>
           <div className="phase-actions is-ready"><div className="phase-actions-content">
             <p className="phase-action-status">{activeInspect === 'deck' ? `보유 카드 총 ${run.deck.length}장` : activeInspect === 'relics' ? `보유 유물 총 ${run.relics.length}개` : '이번 전투의 행동 기록입니다.'}</p>
-            <button className="game-secondary inspect-back phase-next-action" data-initial-focus onClick={() => transition(() => setInspect(null))}>← 모험으로 돌아가기</button>
+            {activeInspect === 'log' && <button className="game-secondary inspect-back phase-next-action" data-initial-focus onClick={() => transition(() => setInspect(null))}>← 모험으로 돌아가기</button>}
           </div></div>
         </section>
           : choosing ? <TierSelection progress={progress} dispatch={dispatch} onTutorial={onTutorial} onStarted={() => { setChoosing(false); setEntering(true); }} />
             : phase === 'entry' ? <DungeonEntrance tier={entranceScope} motionPreference={motionPreference} onComplete={() => transition(() => setEntering(false))} />
-              : phase === 'map' ? <DungeonMap key={run.floor} run={run} motionPreference={motionPreference} onSelect={(id) => transition(() => { if (dispatch({ type: 'SELECT_NODE', id })) setAnimateBattle(true); })} />
+              : phase === 'map' ? <DungeonMap key={run.floor} run={run} onExpand={() => openInspect('map')} motionPreference={motionPreference} onSelect={(id) => transition(() => { if (dispatch({ type: 'SELECT_NODE', id })) setAnimateBattle(true); })} />
                 : phase === 'battle' ? <Battle key={run.floor} run={run} wordbooks={wordbooks} dispatch={dispatch} motionPreference={motionPreference} shortcutConfirm={shortcutConfirm} animateOpening={animateBattle} onOpeningDone={() => setAnimateBattle(false)} onInspect={openInspect} onHeroHpChange={setBattleHeroHp} />
                   : phase === 'reward' ? <Reward run={run} dispatch={(action) => action.type === 'LEAVE_REWARD' ? transition(() => dispatch(action)) : dispatch(action)} />
                     : ['rest', 'forge'].includes(phase) ? <Services key={`${phase}-${run.floor}`} run={run} dispatch={(action) => action.type === 'LEAVE_FORGE' || phase === 'rest' ? transition(() => dispatch(action)) : dispatch(action)} />
                       : phase === 'result' ? <Result run={run} scopeLabel={scopeLabel} progress={progress} onClose={returnToTitle} /> : <p>이어서 진행할 모험이 없습니다.</p>}
     </div>
-    {!inCombat && !['tier', 'entry', 'map'].includes(phase) && <footer className="game-footer"><span><kbd>방향키</kbd> 항목 이동 <kbd>Enter</kbd> 선택 <kbd>Esc</kbd> 타이틀</span><span>{error ? '저장 상태를 확인하세요' : '선택할 때마다 자동 저장'}</span></footer>}
+    {!inCombat && !['tier', 'entry', 'map'].includes(phase) && <footer className="game-footer"><span><kbd>방향키</kbd> 항목 이동 <kbd>Enter</kbd> 선택 <kbd>Esc</kbd> {inspectionCloseLabel ? '모험으로 돌아가기' : '타이틀'}</span><span>{error ? '저장 상태를 확인하세요' : '선택할 때마다 자동 저장'}</span></footer>}
     <TransitionVeil />
   </dialog>;
 }

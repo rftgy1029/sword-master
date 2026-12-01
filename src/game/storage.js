@@ -2,7 +2,8 @@
 import { CARDS, MONSTERS, NODE_TYPES, RELICS } from './catalog.js';
 import { emptyProgress } from './engine.js';
 import { routeLinked } from './dungeonMap.js';
-import { acceptsAnswer, distractorsFor, isCorrectAnswer, normalizeAnswer, questionById } from './quiz.js';
+import { acceptsAnswer, distractorsFor, isCorrectAnswer, matchingSources, normalizeAnswer, questionById, questionPool, wordHistoryKey } from './quiz.js';
+import { CONSTRUCTED_MODES, validConstructedQuestion } from './quizFormats.js';
 import { validWordbooks } from './wordbooks.js';
 import { TIERS } from '../vocabulary.js';
 
@@ -17,9 +18,21 @@ const tier = (id) => TIERS.some((t) => t.id === id);
 const unique = (xs) => new Set(xs).size === xs.length;
 const cardIds = (xs) => Array.isArray(xs) && xs.length <= 100 && xs.every((x) => typeof x === 'string');
 
-function validQuestion(q, books, bookId) {
+function validQuestion(q, books, run) {
   const source = questionById(q?.id, books);
+  const bookId = run ? (tier(run.tier) ? null : run.tier) : undefined;
   if (!source || !Array.isArray(q.options) || (bookId !== undefined && (source.bookId ?? null) !== bookId)) return false;
+  if (run?.quizScope === 'tier' && source.word.tier !== run.tier) return false;
+  if (q.mode === 'matching') {
+    return bookId === undefined && !!matchingSources(q.pairs, books) && q.id === q.pairs[0] && acceptsAnswer(q, q.pairs) &&
+      unique(q.options) && q.options.length === 3;
+  }
+  if (CONSTRUCTED_MODES.includes(q.mode)) return validConstructedQuestion(q, source);
+  if (q.tier !== undefined) {
+    return q.mode === 'typing' && !q.options.length && source.type === 'meaning' &&
+      run?.tier === q.tier && (q.scope === 'tier' || q.scope === (run.quizScope ?? 'cumulative')) &&
+      questionPool(q.tier, books, q.scope).includes(source);
+  }
   if (source.typing) return q.mode === 'typing' && q.options.length === 0;
   const distractors = distractorsFor(source);
   return q.mode === undefined && q.options.length === Math.min(4, distractors.length + 1) &&
@@ -38,11 +51,11 @@ function validBattle(b, run, books) {
   const all = [...b.hand, ...b.draw, ...b.discard, ...b.exhaust];
   const bookId = tier(run.tier) ? null : run.tier;
   if (b.pending) {
-    if (!validQuestion(b.pending.question, books, bookId) || b.feedback) return false;
+    if (!validQuestion(b.pending.question, books, run) || b.feedback) return false;
     all.push(b.pending.uid);
   }
   if (!unique(all) || all.length !== run.deck.length || !all.every((uid) => run.deck.some((c) => c.uid === uid))) return false;
-  if (b.feedback && (!validQuestion(b.feedback.question, books, bookId) || !validFeedback(b.feedback, b.feedback.question, books) || typeof b.feedback.cardName !== 'string')) return false;
+  if (b.feedback && (!validQuestion(b.feedback.question, books, run) || !validFeedback(b.feedback, b.feedback.question, books) || typeof b.feedback.cardName !== 'string')) return false;
   return Array.isArray(b.used) && unique(b.used) && b.used.every((id) => {
     const source = questionById(id, books);
     return source && (source.bookId ?? null) === bookId;
@@ -61,6 +74,16 @@ function validRun(run, books) {
   if (!['map', 'battle', 'reward', 'rest', 'forge', 'result'].includes(run.phase)) return false;
   if (!Number.isInteger(run.floor) || run.floor < -1 || run.floor > 7 || !integer(run.lane, 2)) return false;
   if (!['hp', 'maxHp', 'gold', 'nextCard', 'fights', 'answers', 'correct'].every((key) => integer(run[key])) || run.maxHp < 1 || run.hp > run.maxHp || run.correct > run.answers) return false;
+  if (run.quizScope !== undefined && (!tier(run.tier) || !['tier', 'cumulative'].includes(run.quizScope))) return false;
+  if (run.quizHistory !== undefined) {
+    if (!object(run.quizHistory)) return false;
+    const entries = Object.entries(run.quizHistory);
+    if (entries.length) {
+      const words = new Set(questionPool(run.tier, books, run.quizScope).map(wordHistoryKey));
+      if (!entries.every(([word, last]) => words.has(word) && object(last) &&
+        integer(last.floor, run.floor) && integer(last.order, run.answers + 1) && last.order >= 1)) return false;
+    }
+  }
   if (!Array.isArray(run.deck) || run.deck.length > 100 || !unique(run.deck.map((c) => c?.uid))) return false;
   if (!run.deck.every((c) => object(c) && /^card-\d+$/.test(c.uid) && Number(c.uid.slice(5)) < run.nextCard && CARDS[c.type] && typeof c.upgraded === 'boolean')) return false;
   if (!Array.isArray(run.relics) || !unique(run.relics.map((r) => r?.id)) || !run.relics.every((r) => RELICS[r?.id] && [1, 2].includes(r.level))) return false;
@@ -103,8 +126,10 @@ function validRun(run, books) {
 
 function validReview(review, books, entries) {
   if (!object(review) || !validQuestion(review.question, books) ||
+      CONSTRUCTED_MODES.includes(review.question.mode) ||
       (review.feedback !== null && !validFeedback(review.feedback, review.question, books))) return false;
   const session = review.session;
+  if (review.question.mode === 'matching') return session === undefined && review.question.pairs.every((id) => entries[id]?.wrong > 0);
   return session === undefined || (object(session) && Array.isArray(session.ids) &&
     integer(session.index, session.ids.length - 1) && session.ids[session.index] === review.question.id &&
     unique(session.ids) && session.ids.every((id) => entries[id]?.wrong > 0));
@@ -149,7 +174,9 @@ export function loadProgress(storage, key = PROGRESS_KEY) {
     if (raw === null) return { progress: emptyProgress(), raw, blocked: false, error: '' };
     const saved = JSON.parse(raw);
     if (saved.version !== 1 || !validProgress(saved.progress)) throw new Error('invalid');
-    const battle = saved.progress.run?.battle;
+    const run = saved.progress.run;
+    if (run?.quizScope === 'tier' && run.phase !== 'result') run.quizScope = 'cumulative';
+    const battle = run?.battle;
     if (battle && Object.hasOwn(battle, 'chant')) {
       if (battle.chant) battle.energy = Math.max(3, battle.energy);
       delete battle.chant;

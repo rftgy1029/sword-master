@@ -4,7 +4,6 @@ import { useGraphics } from './GraphicsContext.jsx';
 import { CombatPlayback, combatMotionMode } from '../game/three/playback.js';
 import { LOW_HEALTH } from '../game/three/cameraDirector.js';
 import SceneView from './SceneView.jsx';
-import LegacyCombatScene from './LegacyCombatScene.jsx';
 
 export default function CombatScene({
   enemy, effect, playerDead = false, cue, motionPreference, onBusy, onReady, onError, onImpact, onController,
@@ -189,8 +188,7 @@ export default function CombatScene({
         scene.current = controller;
         onController?.(controller);
       }}
-      fallback={<LegacyCombatScene {...state} playback={playback} motionPreference={motionPreference}
-        onReady={onReady} onError={fail} onAnchors={positionIndicators} />} />
+      onFailure={fail} />
     <div className={`combat-overheads${busy ? ' is-busy' : ''}`}>
       <div ref={node => { overheads.current.player = node; }} className="combat-overhead is-player">{playerIndicators}</div>
       <div ref={node => { overheads.current.enemy = node; }} className="combat-overhead is-enemy">{enemyIndicators}</div>

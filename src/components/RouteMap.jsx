@@ -1,6 +1,6 @@
 import { useLayoutEffect, useRef, useState } from 'react';
 import { NODE_TYPES } from '../game/catalog.js';
-import { ROUTE_LOOK, routePoint } from '../game/routeMap.js';
+import { ROUTE_LOOK, routeMapState, routePoint } from '../game/routeMap.js';
 import GameIcon from './ui/GameIcon.jsx';
 import './routeMap.css';
 
@@ -84,7 +84,7 @@ export default function RouteMap({ map, routes, highlight, destination, onHighli
         style={{ left: `${p.x}%`, top: `${p.y}%`, ...(p.r ? { '--tile-r': p.r } : null) }} aria-disabled={!selectable}
         aria-label={`${node.floor + 1}층 ${NODE_TYPES[node.type].name}, ${ROUTE_STATUS_TEXT[node.status]}${number ? `, ${number}번 길` : ''}`}
         onMouseEnter={() => onHighlight(node.id)} onMouseLeave={() => onHighlight(null)}
-        onClick={() => { if (selectable) onChoose(node); }}>
+        onClick={(event) => { if (selectable) onChoose(node, event); }}>
         <GameIcon name={look.icon} />
         {number && <b className="route-node-order" aria-hidden="true">{number}</b>}
         {node.status === 'visited' && <i className="route-node-check" aria-hidden="true">✓</i>}
@@ -97,27 +97,60 @@ export default function RouteMap({ map, routes, highlight, destination, onHighli
   </div>;
 }
 
-// 탑 단면 옆에 두는 전체 경로 미니맵. 길이 고정된 지도에서 몇 층 앞까지 계획할 수 있게 한다(표시 전용).
-export function RouteMiniMap({ map, focus }) {
-  const at = (node) => routePoint(node, map.floors, false);
+// edges are ordered from the entrance upward, including branches that merge again.
+function previewBranch(map, focus) {
+  const nodes = new Set(), edges = new Set();
+  for (const edge of map.edges) {
+    if ((edge.from.id === map.here.id && edge.to.id === focus) || nodes.has(edge.from.id)) {
+      nodes.add(edge.to.id);
+      edges.add(edge.id);
+    }
+  }
+  return { nodes, edges };
+}
+
+export function RouteMiniMap({ map, focus, expanded = false, onExpand, onPreview }) {
+  const branch = previewBranch(map, focus);
+  const choices = new Set(map.edges.filter(edge => edge.from.id === map.here.id).map(edge => edge.to.id));
+  const at = node => routePoint(node, map.floors, false);
   const edges = [...map.edges].sort((a, b) => EDGE_LAYER[a.status] - EDGE_LAYER[b.status]);
-  return <div className="route-mini" aria-hidden="true">
-    <span className="route-mini-title">전체 경로</span>
-    <div className="route-mini-plot">
-    <svg viewBox="0 0 100 100" preserveAspectRatio="none">
-      {edges.map((edge) => {
-        const a = at(edge.from), b = at(edge.to);
-        return <line key={edge.id} x1={a.x} y1={a.y} x2={b.x} y2={b.y} vectorEffect="non-scaling-stroke"
-          className={`route-mini-edge edge-${edge.status}${edge.status === 'next' && edge.to.id === focus ? ' is-focused' : ''}`} />;
+  const location = map.here.floor < 0 ? '입구' : `${map.here.floor + 1}층`;
+  return <div className={`route-mini${expanded ? ' is-expanded' : ''}`}>
+    <span className="route-mini-title">{expanded ? `전체 경로 · 현재 위치 ${location}` : '전체 경로'}</span>
+    <div className="route-mini-plot" aria-hidden={expanded ? undefined : true}>
+      <svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
+        {edges.map(edge => {
+          const a = at(edge.from), b = at(edge.to);
+          return <line key={edge.id} x1={a.x} y1={a.y} x2={b.x} y2={b.y} vectorEffect="non-scaling-stroke"
+            className={`route-mini-edge edge-${edge.status}${branch.edges.has(edge.id) ? ' is-branch' : ''}`} />;
+        })}
+      </svg>
+      {expanded && Array.from({ length: map.floors }, (_, floor) => <span key={floor} className="route-level"
+        style={{ top: `${at({ floor, lane: 0 }).y}%` }}>{floor + 1}층</span>)}
+      {[map.entrance, ...map.nodes].map(node => {
+        const look = ROUTE_LOOK[node.type];
+        const name = look ? NODE_TYPES[node.type].name : '입구';
+        const label = node.status === 'current' ? '현재 위치' : name;
+        const p = at(node);
+        const selectable = expanded && choices.has(node.id);
+        const Tag = selectable ? 'button' : 'span';
+        return <Tag key={node.id} className={`route-mini-node tone-${look?.tone ?? 'entry'} is-${node.status}${branch.nodes.has(node.id) ? ' is-branch' : ''}${node.id === focus ? ' is-focused' : ''}`}
+          data-route-mini={node.id} title={expanded ? name : undefined} style={{ left: `${p.x}%`, top: `${p.y}%` }}
+          {...(selectable ? { type: 'button', onMouseEnter: () => onPreview(node.id), onFocus: () => onPreview(node.id),
+            onClick: () => onPreview(node.id), 'aria-pressed': node.id === focus,
+            'aria-label': `${node.floor + 1}층 ${node.lane + 1}번 ${name} 이후 경로 보기` } : {})}>
+          <GameIcon name={look?.icon ?? 'stairs'} />{expanded && <span>{label}</span>}
+        </Tag>;
       })}
-    </svg>
-    {map.nodes.map((node) => {
-      const p = at(node);
-      return <span key={node.id} className={`route-mini-node tone-${ROUTE_LOOK[node.type].tone} is-${node.status}${focus === node.id ? ' is-focused' : ''}`}
-        data-route-mini={node.id} style={{ left: `${p.x}%`, top: `${p.y}%` }}><GameIcon name={ROUTE_LOOK[node.type].icon} /></span>;
-    })}
     </div>
+    {!expanded && <button type="button" className="route-expand" onClick={onExpand} aria-label="전체 경로 펼치기">펼치기 ↗</button>}
   </div>;
+}
+
+export function RouteOverview({ run }) {
+  const map = routeMapState(run);
+  const [focus, setFocus] = useState(null);
+  return <RouteMiniMap map={map} focus={focus} expanded onPreview={setFocus} />;
 }
 
 export function RouteLegend() {

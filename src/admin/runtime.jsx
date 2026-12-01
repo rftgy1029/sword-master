@@ -333,7 +333,12 @@ export function AdminOverlay({ progress, dispatch, resetProgress, openedMenu, tu
                 <div className="admin-quiz-preview">
                   현재 문제 <strong lang="en">{activeSource.word.term}</strong>
                   {' → '}
-                  <strong>{activeAnswer ?? activeSource.answers.join(' / ')}</strong>
+                  <strong>{Array.isArray(activeAnswer)
+                    ? activeAnswer.map((id) => {
+                      const { word } = questionById(id, wordbooks);
+                      return `${word.term} = ${word.meaning}`;
+                    }).join(' · ')
+                    : activeAnswer ?? activeSource.answers.join(' / ')}</strong>
                 </div>
               ) : (
                 <p className="admin-muted-note">퀴즈가 열리면 즉시 정답·오답 버튼이 활성화됩니다.</p>
@@ -528,14 +533,6 @@ export function AdminOverlay({ progress, dispatch, resetProgress, openedMenu, tu
 
             <section className="admin-section" aria-label="편의 및 저장 관리">
               <h3 className="admin-section-title">편의 · 저장 관리</h3>
-              <div className="admin-toggle-list">
-                <ToggleRow
-                  label="전체 티어 해금"
-                  description="브론즈~마스터 즉시 선택 가능 (클리어 기록 미변조)"
-                  checked={admin.cheats.unlockAllTiers}
-                  onToggle={() => admin.setCheat('unlockAllTiers', (v) => !v)}
-                />
-              </div>
               <div className="admin-btn-grid">
                 <button
                   type="button"

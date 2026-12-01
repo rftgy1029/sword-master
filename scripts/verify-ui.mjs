@@ -7,6 +7,7 @@ import assert from 'node:assert/strict';
 import {chromium} from 'playwright';
 import {emptyProgress,gameReducer,reachableNodes,intentFor} from '../src/game/engine.js';
 import {questionById} from '../src/game/quiz.js';
+import {pickQuizAnswer} from '../src/admin/adminEngine.js';
 import {CARDS,cardDetails} from '../src/game/catalog.js';
 
 function forgeFixture(){
@@ -21,7 +22,7 @@ function forgeFixture(){
     else if(r.phase==='reward')action=!r.reward.cardTaken?{type:'SKIP_CARD'}:!r.reward.relicTaken?{type:'TAKE_RELIC'}:{type:'LEAVE_REWARD'};
     else if(r.phase==='result')throw new Error('Forge fixture reached result unexpectedly');
     else if(b.feedback)action={type:'ACK'};
-    else if(b.pending){const q=b.pending.question;action={type:'ANSWER',id:q.id,answer:q.options.find(s=>questionById(q.id).answers.includes(s))};}
+    else if(b.pending){const q=b.pending.question;action={type:'ANSWER',id:q.id,answer:pickQuizAnswer(q)};}
     else{
       const cards=b.hand.map(uid=>r.deck.find(c=>c.uid===uid)).filter(c=>CARDS[c.type].cost<=b.energy);
       const intent=intentFor(b.enemy);
@@ -42,7 +43,7 @@ function treasureMapFixture(){
     if(r.phase==='map')action={type:'SELECT_NODE',id:reachableNodes(r)[0].id};
     else if(r.phase==='reward')action=!r.reward.cardTaken?{type:'SKIP_CARD'}:!r.reward.relicTaken?{type:'TAKE_RELIC'}:{type:'LEAVE_REWARD'};
     else if(b.feedback)action={type:'ACK'};
-    else if(b.pending){const q=b.pending.question;action={type:'ANSWER',id:q.id,answer:q.options.find(s=>questionById(q.id).answers.includes(s))};}
+    else if(b.pending){const q=b.pending.question;action={type:'ANSWER',id:q.id,answer:pickQuizAnswer(q)};}
     else{
       const cards=b.hand.map(uid=>r.deck.find(c=>c.uid===uid)).filter(c=>CARDS[c.type].cost<=b.energy);
       const best=cards.find(card=>CARDS[card.type].damage)??cards[0];
@@ -66,7 +67,7 @@ function eliteRewardFixture(){
     else if(r.phase==='rest')action={type:'REST'};
     else if(r.phase==='forge')action={type:'LEAVE_FORGE'};
     else if(b.feedback)action={type:'ACK'};
-    else if(b.pending){const q=b.pending.question;action={type:'ANSWER',id:q.id,answer:q.options.find(s=>questionById(q.id).answers.includes(s))};}
+    else if(b.pending){const q=b.pending.question;action={type:'ANSWER',id:q.id,answer:pickQuizAnswer(q)};}
     else{
       const cards=b.hand.map(uid=>r.deck.find(c=>c.uid===uid)).filter(c=>CARDS[c.type].cost<=b.energy);
       const intent=intentFor(b.enemy);
@@ -90,7 +91,7 @@ function restFixture(){
     }else if(r.phase==='reward')action=!r.reward.cardTaken?{type:'SKIP_CARD'}:!r.reward.relicTaken?{type:'TAKE_RELIC'}:{type:'LEAVE_REWARD'};
     else if(r.phase==='forge')action={type:'LEAVE_FORGE'};
     else if(b.feedback)action={type:'ACK'};
-    else if(b.pending){const q=b.pending.question;action={type:'ANSWER',id:q.id,answer:q.options.find(s=>questionById(q.id).answers.includes(s))};}
+    else if(b.pending){const q=b.pending.question;action={type:'ANSWER',id:q.id,answer:pickQuizAnswer(q)};}
     else{
       const cards=b.hand.map(uid=>r.deck.find(c=>c.uid===uid)).filter(c=>CARDS[c.type].cost<=b.energy);
       const best=cards.find(card=>CARDS[card.type].damage)??cards[0];
@@ -101,7 +102,7 @@ function restFixture(){
   throw new Error('Rest fixture did not complete');
 }
 
-let fixture=gameReducer(emptyProgress(),{type:'START',tier:'bronze',seed:42});
+let fixture=gameReducer(emptyProgress(),{type:'START',tier:'bronze',seed:154});
 fixture=gameReducer(fixture,{type:'SELECT_NODE',id:reachableNodes(fixture.run)[0].id});
 fixture=gameReducer(fixture,{type:'SELECT_CARD',uid:fixture.run.battle.hand[0]});
 const browser=await chromium.launch({...(process.env.CHROMIUM_PATH?{executablePath:process.env.CHROMIUM_PATH}:{}),headless:true,args:['--no-sandbox','--disable-dev-shm-usage','--enable-unsafe-swiftshader']});
@@ -119,6 +120,7 @@ try{
   assert.equal(await page.locator('.tutorial-dialog[open]').count(), 0, 'Title screen opens without blocking tutorial');
   await page.getByRole('button',{name:/^이어하기/}).click();
   await page.locator('.quiz-options button:not(:disabled)').nth(3).waitFor({timeout:20000});
+  assert.equal(await page.locator('#quiz-heading').innerText(),'They claim it is true.','Battle prompt shows an English example for the claim meaning question');
   assert.equal(await page.locator('.battle-quiz-backdrop').count(),0,'Inline quiz renders without a dimmed modal backdrop');
   await page.locator('.quiz-options button').nth(3).scrollIntoViewIfNeeded();
   assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
@@ -149,6 +151,18 @@ try{
   await page.locator('.quiz-options button').nth(wrong).tap();
   await page.locator('.battle-quiz-dock.is-reveal-wrong .quiz-dock-option.is-reveal-correct').waitFor({timeout:10000});
   const p=await read();assert.equal(p.run.battle.enemy.hp,fixture.run.battle.enemy.hp);assert.equal(p.learning.entries[q.id].wrong,1);
+  const answerToast=page.locator('.battle-answer-toast');
+  await page.locator('.battle-screen:not(.is-animating) .card-hand .game-card:enabled').first().waitFor({timeout:10000});
+  assert.equal(await answerToast.isVisible(),true,'Previous answer remains available for review while the hand is open');
+  await page.keyboard.press('1');
+  await page.locator('.quiz-dock-option:enabled').nth(3).waitFor({timeout:10000});
+  assert.equal(await answerToast.count(),0,'Unanswered quiz never shows the previous answer toast');
+  const nextQuestion=(await read()).run.battle.pending.question;
+  const nextSource=questionById(nextQuestion.id);
+  const nextCorrect=nextQuestion.options.findIndex(option=>nextSource.answers.includes(option));
+  await page.locator('.quiz-dock-option').nth(nextCorrect).tap();
+  await page.locator('.battle-answer-toast.is-correct').waitFor({timeout:10000});
+  assert.equal(await answerToast.locator('strong').innerText(),nextSource.word.term);
   await page.locator('.card-hand .game-card').first().waitFor({timeout:10000});
   await page.locator('.is-battle-topbar .battle-menu summary').click();
   await page.getByRole('button',{name:'모험 닫고 타이틀로',exact:true}).click();
@@ -158,6 +172,7 @@ try{
   for(let i=0;i<2;i++){
     await page.locator('.weakness-list button').first().click();
     const current=await read(),rq=current.review.question;
+    assert.equal(await page.locator('#quiz-heading').innerText(),'They claim it is true.','Review uses the same claim prompt');
     const correct=rq.options.findIndex(s=>questionById(rq.id).answers.includes(s));
     await page.locator('.quiz-options button').nth(correct).click();
     await page.locator('.quiz-feedback .game-primary').click();
@@ -176,13 +191,12 @@ try{
   await page.getByRole('button',{name:'단어장 닫기',exact:true}).click();
   const before=await read();
   await page.getByRole('button',{name:'설정',exact:false}).click();
-  await page.getByRole('radio',{name:'간편 화면',exact:true}).check();
+  assert.equal(await page.getByRole('radio',{name:'간편 화면',exact:true}).count(),0);
   await shot('settings');
   await page.getByRole('button',{name:'설정 닫기',exact:true}).click();
-  await page.locator('.scene-view[data-renderer="2d"] canvas:not([hidden])').waitFor();
+  await page.locator('.scene-view[data-renderer="3d"][aria-busy="false"]').waitFor();
   assert.deepEqual(await read(),before);
   await page.getByRole('button',{name:'설정',exact:false}).click();
-  await page.getByRole('radio',{name:'입체 화면',exact:true}).check();
   await page.getByRole('radio',{name:'보통',exact:true}).first().check();
   await page.getByRole('button',{name:'설정 닫기',exact:true}).click();
   await page.locator('.scene-view[data-renderer="3d"][aria-busy="false"]').waitFor({timeout:20000});
@@ -204,7 +218,7 @@ try{
   await page.getByRole('button',{name:'단어장 닫기',exact:true}).click();
   await page.locator('.vocabulary-dialog[open]').waitFor({state:'detached'});
   await page.waitForFunction(()=>!document.querySelector('.scene-transition'));
-  console.log('settings: 2D -> 3D retries and reading preferences preserve all progress');
+  console.log('settings: 3D display and reading preferences preserve all progress');
   for(const kind of ['tier','map','treasure','elite-reward','rest','forge']){
     const progress=kind==='forge'?forgeFixture():kind==='rest'?restFixture():kind==='treasure'?treasureMapFixture():kind==='elite-reward'?eliteRewardFixture():gameReducer(emptyProgress(),{type:'START',tier:'bronze',seed:42});
     const other=await browser.newContext({viewport:{width:1366,height:768}});
@@ -250,8 +264,10 @@ try{
         return {inside,overlap,count:board.querySelectorAll('.route-node').length,tower:!!board.querySelector('.route-map.is-3d')};
       });
       // 3D 탑 단면은 지금 층 근처만 비추므로, 모든 방은 오른쪽 전체 경로 미니맵에서 확인한다.
-      if(layout.tower)assert.equal(await view.locator('.route-mini-node').count(),progress.run.map.flat().length,'Every dungeon room is drawn on the full-route minimap');
-      else assert.equal(layout.count,progress.run.map.flat().length,'Every dungeon room is drawn on the route map');
+      if(layout.tower){
+        const miniNodes=await view.locator('.route-mini-node').evaluateAll(nodes=>nodes.map(node=>node.dataset.routeMini).sort());
+        assert.deepEqual(miniNodes,['entrance',...progress.run.map.flat().map(node=>node.id)].sort(),'The entrance and every dungeon room are drawn on the full-route minimap');
+      }else assert.equal(layout.count,progress.run.map.flat().length,'Every dungeon room is drawn on the route map');
       assert.equal(layout.inside,true,'All dungeon rooms fit inside the route map');
       assert.equal(layout.overlap,false,'Route map rooms never overlap each other');
       const glowing=await view.locator('.route-node.is-reachable').evaluateAll(nodes=>nodes.map(node=>node.dataset.routeNode).sort());
@@ -270,8 +286,8 @@ try{
       await view.locator(`.map-route-options .map-node[data-node-id="${treasure.id}"]`).click();
       await view.locator('.reward-screen .scene-view[aria-busy="false"]').waitFor({timeout:20000});
       await view.locator('.run-inspect-buttons').getByRole('button',{name:'경로'}).click();
-      await view.locator('.inspection.is-map .dungeon-map').waitFor();
-      await view.getByRole('button',{name:'← 모험으로 돌아가기'}).click();
+      await view.locator('.inspection.is-map .route-mini.is-expanded').waitFor();
+      await view.getByRole('button',{name:'전체 경로 닫고 모험으로 돌아가기'}).click();
       await view.locator('.reward-screen .scene-view[aria-busy="false"]').waitFor({timeout:20000});
       const beforeLevel=await view.locator('.relic-item h4').innerText();
       await view.getByRole('button',{name:/유물 획득|유물 Lv.2로 강화/}).click();

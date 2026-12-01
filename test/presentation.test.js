@@ -2,42 +2,50 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { emptyProgress, gameReducer, unlockedTierIds, reachableNodes } from '../src/game/engine.js';
+import { emptyProgress, gameReducer, reachableNodes } from '../src/game/engine.js';
 import { CARDS } from '../src/game/catalog.js';
 import { CARD_ART } from '../src/game/cardArt.js';
 import { CARD_MOTIONS, realDuration } from '../src/game/cardMotions.js';
 import { TIERS } from '../src/vocabulary.js';
 import { persistProgress, loadProgress, validProgress } from '../src/game/storage.js';
-import { questionById } from '../src/game/quiz.js';
+import { questionById, questionPool } from '../src/game/quiz.js';
 import { createCombatAudio } from '../src/game/combatAudio.js';
 
-test('new players start at bronze; every clear unlocks exactly the next tier and survives reload', () => {
-  let p = emptyProgress(), raw = null;
+test('new players can start all five tiers with their cumulative school word pools', () => {
+  const p = emptyProgress();
+  let raw = null;
   const storage = { getItem: () => raw, setItem: (_, value) => { raw = value; } };
-  assert.deepEqual(unlockedTierIds(p), ['bronze']);
-  assert.strictEqual(gameReducer(p, { type: 'START', tier: 'silver', seed: 1 }), p);
-  for (let i = 0; i < TIERS.length; i++) {
-    p.learning.clears[TIERS[i].id] = 1;
-    assert.deepEqual(unlockedTierIds(p), TIERS.slice(0, Math.min(i + 2, 5)).map((t) => t.id));
-    assert.equal(persistProgress(p, raw, storage).ok, true);
-    p = loadProgress(storage).progress;
-    if (i < 4) assert.equal(gameReducer(p, { type: 'START', tier: TIERS[i + 1].id, seed: i }).run.tier, TIERS[i + 1].id);
-    if (i < 3) assert.strictEqual(gameReducer(p, { type: 'START', tier: TIERS[i + 2].id, seed: i }), p);
+  for (const { id } of TIERS) {
+    const started = gameReducer(p, { type: 'START', tier: id, seed: 1 });
+    assert.equal(started.run.tier, id);
+    assert.deepEqual(started.learning.clears, {});
+    assert.equal(persistProgress(started, raw, storage).ok, true);
+    assert.equal(loadProgress(storage).progress.run.quizScope, 'cumulative');
   }
+  const cumulative = gameReducer(p, { type: 'START', tier: 'silver', scope: 'tier', seed: 1 });
+  assert.equal(cumulative.run.quizScope, 'cumulative');
+  cumulative.run.quizScope = 'tier';
+  persistProgress(cumulative, raw, storage);
+  assert.equal(loadProgress(storage).progress.run.quizScope, 'cumulative');
+  assert.equal(new Set(questionPool('silver').map((q) => q.wordId)).size, 290);
 });
 
-test('non-contiguous legacy clears open lower tiers and legacy higher-tier runs still load', () => {
+test('a legacy higher-tier adventure resumes with its cumulative question pool', () => {
   const p = emptyProgress();
-  p.learning.clears.gold = 2;
-  assert.deepEqual(unlockedTierIds(p), ['bronze', 'silver', 'gold', 'platinum']);
-  let legacy = gameReducer(p, { type: 'START', tier: 'platinum', seed: 9 });
-  legacy.learning.clears = {};
+  let legacy = gameReducer(p, { type: 'START', tier: 'silver', seed: 9 });
+  delete legacy.run.quizScope;
+  delete legacy.run.quizHistory;
   assert.equal(validProgress(legacy), true);
-  assert.deepEqual(unlockedTierIds(legacy), ['bronze']);
   const node = reachableNodes(legacy.run)[0];
   legacy = gameReducer(legacy, { type: 'SELECT_NODE', id: node.id });
-  assert.equal(legacy.run.phase, 'battle');
-  assert.strictEqual(gameReducer(legacy, { type: 'START', tier: 'platinum', seed: 3 }), legacy);
+  assert.equal(legacy.run.quizScope, undefined);
+  let sawBronze = false;
+  for (let seed = 1; seed <= 20; seed++) {
+    legacy.run.rng = seed * 9876543;
+    const selected = gameReducer(legacy, { type: 'SELECT_CARD', uid: legacy.run.battle.hand[0] });
+    sawBronze ||= questionById(selected.run.battle.pending.question.id).word.tier === 'bronze';
+  }
+  assert.ok(sawBronze);
 });
 
 test('every current and future catalog card needs a distinct registered skill within the short motion budget', () => {

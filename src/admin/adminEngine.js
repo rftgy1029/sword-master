@@ -1,8 +1,8 @@
 import { CARDS } from '../game/catalog.js';
-import { gameReducer, intentFor, unlockedTierIds } from '../game/engine.js';
+import { gameReducer, intentFor } from '../game/engine.js';
 import { isCorrectAnswer, questionById } from '../game/quiz.js';
+import { CONSTRUCTED_MODES, constructedAnswers } from '../game/quizFormats.js';
 import { random, shuffle } from '../game/random.js';
-import { TIERS } from '../vocabulary.js';
 import { DEFAULT_ADMIN_CHEATS } from './adminState.js';
 
 function cloneProgress(current) {
@@ -21,8 +21,19 @@ export function pickQuizAnswer(question, wordbooks = [], correct = true) {
   if (!question) return null;
   const source = questionById(question.id, wordbooks);
   if (!source) return null;
+  if (question.mode === 'matching') {
+    const [first, second, third] = question.pairs;
+    return correct ? [first, second, third] : [second, first, third];
+  }
+  if (CONSTRUCTED_MODES.includes(question.mode)) {
+    const [answer] = constructedAnswers(question, source);
+    if (correct) return answer;
+    if (question.mode === 'phrase') return question.options.join(' ');
+    if (question.mode === 'spelling') return question.options.find((letter) => letter !== answer[0]) + answer.slice(1);
+    return 'incorrect';
+  }
   if (question.mode === 'typing') {
-    if (correct) return source.answers[0] ?? source.word.term;
+    if (correct) return source.word.term;
     const candidate = '__admin_wrong__';
     return isCorrectAnswer(question, candidate, wordbooks) ? '__admin_wrong_2__' : candidate;
   }
@@ -49,18 +60,6 @@ function applyOneHitKill(battle) {
 export function createAdminReducer(getCheats) {
   return function adminGameReducer(current, action) {
     const cheats = { ...DEFAULT_ADMIN_CHEATS, ...(typeof getCheats === 'function' ? getCheats() : getCheats) };
-
-    if (action.type === 'START' && cheats.unlockAllTiers && TIERS.some((t) => t.id === action.tier)) {
-      if (unlockedTierIds(current).includes(action.tier)) {
-        return gameReducer(current, action);
-      }
-      const temp = cloneProgress(current);
-      temp.learning.clears = { ...temp.learning.clears, platinum: 1 };
-      const started = gameReducer(temp, action);
-      if (started === temp) return current;
-      started.learning.clears = structuredClone(current.learning.clears);
-      return started;
-    }
 
     if (action.type === 'SELECT_CARD' && cheats.infiniteEnergy) {
       const run = current.run;
@@ -131,6 +130,7 @@ export function createAdminReducer(getCheats) {
       resolved.learning = savedLearning;
       resolved.run.answers = savedAnswers;
       resolved.run.correct = savedCorrect;
+      resolved.run.quizHistory = run.quizHistory;
       resolved.run.battle.used = savedUsed;
       resolved.run.battle.streak = savedStreak;
       resolved.run.battle.feedback = null;

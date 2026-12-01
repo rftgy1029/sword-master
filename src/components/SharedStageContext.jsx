@@ -96,7 +96,7 @@ function SharedStageRenderer({
 }
 
 export function SharedStageProvider({ settings, unavailable = false, reportFailure, children }) {
-  const allow3d = settings.renderer !== '2d' && !unavailable;
+  const allow3d = !unavailable;
   const allow3dRef = useRef(allow3d);
   allow3dRef.current = allow3d;
 
@@ -239,7 +239,7 @@ export function SharedStageProvider({ settings, unavailable = false, reportFailu
         allow3d={allow3d}
         warmupStatus={warmupStatus}
         settings={settings}
-        boundaryKey={`${settings.renderer}:${unavailable}`}
+        boundaryKey={String(unavailable)}
         onWarmupReady={handleWarmupReady}
         onLoaded={handleSceneLoaded}
         onFailure={handleStageFailure}

@@ -440,7 +440,6 @@ html:has(.game-dialog[open]) { overflow: hidden; }
 .tier-choice:not(:disabled):hover { transform: translateY(-6px); box-shadow: 0 9px 25px #0005, 0 0 22px color-mix(in srgb,var(--tier-color),transparent 80%); }
 .tier-choice[aria-pressed="true"] { animation: tier-radiance 2.2s ease-in-out infinite alternate; }
 .tier-choice[aria-pressed="true"]::after { content: ''; position: absolute; inset: -100% -70%; background: linear-gradient(100deg,transparent 42%,#fff3 49%,transparent 56%); animation: tier-sheen 3s ease-in-out infinite; pointer-events: none; }
-.tier-choice.is-locked { filter: grayscale(1); opacity: .48; cursor: not-allowed; }
 .tier-condition { min-height: 26px; font-size: 9px; line-height: 1.8; text-align: center; letter-spacing: 0; }
 .tier-selection > h3, .tier-selection > p, .adventure-brief { animation: content-rise 380ms ease both; }
 .tier-choice { animation: content-rise .4s ease both; }
@@ -453,7 +452,6 @@ html:has(.game-dialog[open]) { overflow: hidden; }
 .relic-item { animation: content-rise .4s ease both; }
 .relic-icon, .result-sigil { filter: drop-shadow(0 0 12px #d9c08266); animation: relic-float 2.2s ease-in-out infinite alternate; }
 .unlock-notice { animation: unlock-bloom .8s ease both; box-shadow: 0 0 32px #dfba4d18; }
-.tier-unlock > span { display: inline-block; animation: relic-float 1.2s ease-in-out infinite alternate; }
 .quiz-panel { animation: quiz-enter .2s ease-out both; }
 .quiz-correct { animation: success-glow .6s ease-out both; }
 .quiz-wrong { animation: quiz-enter .2s ease-out both; }
@@ -1073,3 +1071,5 @@ dialog.game-dialog[open]::backdrop { background: var(--night, #140f1b); }
   .phase-actions { padding: 8px 20px; }
   .phase-actions .phase-next-action { min-height: 42px; padding: 8px 16px; }
 }
+
+.tier-choice { user-select: none; touch-action: manipulation; }

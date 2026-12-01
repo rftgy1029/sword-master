@@ -874,11 +874,6 @@
   font-weight: 700;
 }
 
-.tier-selection .tier-choice.is-locked {
-  opacity: 0.56;
-  filter: saturate(0.28);
-}
-
 /* 선택한 범위 한눈에 요약 스트립 */
 .tier-brief-strip {
   display: grid;

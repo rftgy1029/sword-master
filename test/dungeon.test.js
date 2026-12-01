@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { gameReducer, emptyProgress, reachableNodes, intentFor } from '../src/game/engine.js';
 import { CARDS, cardDetails } from '../src/game/catalog.js';
-import { questionById } from '../src/game/quiz.js';
+import { pickQuizAnswer } from '../src/admin/adminEngine.js';
 import { loadProgress, persistProgress, validProgress } from '../src/game/storage.js';
 import { TIERS } from '../src/vocabulary.js';
 import { MIN_PATH_BATTLES, hasStoredRoutes, mapPaths, mapRuleProblems } from '../src/game/dungeonMap.js';
@@ -29,7 +29,7 @@ function winFight(p) {
   b.enemy.block = 0;
   p = act(p, { type: 'SELECT_CARD', uid: card.uid });
   const q = p.run.battle.pending.question;
-  p = act(p, { type: 'ANSWER', id: q.id, answer: q.options.find((s) => questionById(q.id).answers.includes(s)) });
+  p = act(p, { type: 'ANSWER', id: q.id, answer: pickQuizAnswer(q) });
   return act(p, { type: 'ACK' });
 }
 // 저장 값만으로 지도 위 위치를 만든다(지나온 길은 실제로 이어진 경로여야 저장 검사를 통과한다).
@@ -178,12 +178,11 @@ test('boss victory records one clear, unlocks a card, and keeps records for the 
   assert.equal(p.run.phase, 'result');
   assert.equal(p.run.result.won, true);
   assert.equal(p.learning.clears.bronze, 1);
-  assert.equal(p.run.result.unlockedTier, 'silver');
+  assert.equal(p.run.result.unlocked, true);
   assert.deepEqual(p.learning.unlocked, ['oath']);
   assert.strictEqual(gameReducer(p, { type: 'ACK' }), p);
   const l = structuredClone(p.learning);
-  assert.strictEqual(gameReducer(p, { type: 'START', seed: 2, tier: 'master' }), p);
-  p = act(p, { type: 'START', seed: 2, tier: 'silver' });
+  p = act(p, { type: 'START', seed: 2, tier: 'master' });
   assert.deepEqual(p.learning.entries, l.entries);
   assert.deepEqual(p.learning.clears, l.clears);
   assert.deepEqual(p.learning.unlocked, ['oath']);
@@ -217,7 +216,7 @@ test('all tiers complete a real adventure with draw/turn rules and reload every 
       else if (b.feedback) advance({ type: 'ACK' });
       else if (b.pending) {
         const q = b.pending.question;
-        advance({ type: 'ANSWER', id: q.id, answer: q.options.find((s) => questionById(q.id).answers.includes(s)) });
+        advance({ type: 'ANSWER', id: q.id, answer: pickQuizAnswer(q) });
       } else {
         const cards = b.hand.map((uid) => r.deck.find((c) => c.uid === uid)).filter((c) => CARDS[c.type].cost <= b.energy);
         const intent = intentFor(b.enemy);

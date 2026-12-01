@@ -549,7 +549,7 @@ function RewardTreasureAura({ quality, reduced }) {
   </>;
 }
 
-export default function World({ mode='battle', sceneInstanceId=0, state, playback, quality, reduced=false, routeMap, routeFocus, routeDestination, onComplete, won=true, onSceneReady, heroAction='idle', onAnchors, cameraView, studying=false, danger=false }) {
+export default function World({ mode='battle', sceneInstanceId=0, state, playback, quality, reduced=false, routeMap, routeFocus, routeViewFloor, routeDestination, onComplete, won=true, onSceneReady, heroAction='idle', onAnchors, cameraView, studying=false, danger=false }) {
   const variant=mode==='forge'||['ember','scarab','ravager','boss'].includes(state?.enemy.type)?'forge':['bat','wisp','watcher','mushroom'].includes(state?.enemy.type)?'library':'hall';
   const motesCount = quality.motes ?? quality.particles;
   const shadows = Boolean(quality?.shadows);
@@ -564,7 +564,7 @@ export default function World({ mode='battle', sceneInstanceId=0, state, playbac
     <Suspense fallback={null}>
       {mode!=='map'&&<Dungeon variant={mode==='warmup'?'hall':variant} mode={mode==='warmup'?'battle':mode} quality={quality} />}
       {/* 경로 보드도 같은 Suspense 안에 두어, 방 모델이 다 읽힌 뒤에만 장면 준비 완료를 알린다. */}
-      {mode==='map'&&routeMap&&<RouteTower routeMap={routeMap} focus={routeFocus} destination={routeDestination} onAnchors={onAnchors} quality={quality}>
+      {mode==='map'&&routeMap&&<RouteTower routeMap={routeMap} viewFloor={routeViewFloor} reduced={reduced} focus={routeFocus} destination={routeDestination} onAnchors={onAnchors} quality={quality}>
         <Actor action={routeDestination?'walk':'idle'} still={reduced} outlines={outlines} shadows={shadows} />
       </RouteTower>}
       {mode==='warmup'?<>

@@ -60,7 +60,7 @@ test('admin cheat state defaults off, persists cleanly, and isolates storage key
   const savedNormal = persistProgress(normalProgress, null, storage, PROGRESS_KEY);
   assert.equal(savedNormal.ok, true);
 
-  const adminProgress = startBattle(createAdminReducer(() => ({ unlockAllTiers: true })), 'master', 99);
+  const adminProgress = startBattle(createAdminReducer(), 'master', 99);
   const savedAdmin = persistProgress(adminProgress, null, storage, ADMIN_PROGRESS_KEY);
   assert.equal(savedAdmin.ok, true);
   assert.equal(loadProgress(storage, PROGRESS_KEY).progress.run.tier, 'bronze');
@@ -71,8 +71,8 @@ test('admin cheat state defaults off, persists cleanly, and isolates storage key
   assert.equal(loadProgress(storage, PROGRESS_KEY).progress.run.tier, 'bronze');
 });
 
-test('unlockAllTiers starts higher tiers without writing fake clear records', () => {
-  const reducer = createAdminReducer(() => ({ unlockAllTiers: true }));
+test('admin starts higher tiers without writing clear records', () => {
+  const reducer = createAdminReducer();
   const started = reducer(emptyProgress(), { type: 'START', tier: 'master', seed: 123 });
   assert.equal(started.run.tier, 'master');
   assert.deepEqual(started.learning.clears, {});

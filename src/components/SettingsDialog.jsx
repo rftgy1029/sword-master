@@ -143,9 +143,6 @@ export default function SettingsDialog({ settings, onChange, onReset, saved, onC
               <SettingOptions name="textSize" title="글자 크기" description="메뉴와 안내 글자의 크기를 조절해요."
                 choices={[[ 'normal', '보통' ], [ 'large', '크게' ], [ 'larger', '아주 크게' ]]}
                 value={settings.textSize} onChange={changeSetting} />
-              <SettingOptions name="renderer" title="게임 화면" description="입체적인 던전 또는 가벼운 일러스트 화면을 선택해요."
-                choices={[[ 'auto','자동' ],[ '3d','입체 화면' ],[ '2d','간편 화면' ]]}
-                value={settings.renderer} onChange={changeSetting}/>
               <SettingOptions name="graphicsQuality" title="그래픽 품질" description="기기에 맞는 3D 화질을 선택해요. 크롬북·노트북은 가벼움(전투 60fps · 저전력)을 추천하며, 처음 1회 준비 후 실제 전투를 보고 조절해 주세요."
                 choices={QUALITY_CHOICES.map(([option, label]) => [
                   option,

@@ -41,7 +41,6 @@ function Preview(){
       <label>몬스터 <select aria-label="몬스터" value={type} onChange={changeType}>{Object.entries(MONSTERS).map(([id,m])=><option key={id} value={id}>{m.name}</option>)}</select></label>
       <label>품질 <select aria-label="품질" value={settings.graphicsQuality} onChange={e=>setSettings({...settings,graphicsQuality:e.target.value})}>{['lowest','low','balanced','high'].map(v=><option key={v}>{v}</option>)}</select></label>
       <label>움직임 <select aria-label="움직임" value={settings.backgroundMotion} onChange={e=>setSettings({...settings,backgroundMotion:e.target.value})}>{['normal','reduced','off'].map(v=><option key={v}>{v}</option>)}</select></label>
-      <label>화면 <select aria-label="화면" value={settings.renderer} onChange={e=>setSettings({...settings,renderer:e.target.value})}>{['auto','3d','2d'].map(v=><option key={v}>{v}</option>)}</select></label>
       <label>구도 <select aria-label="구도" value={view} onChange={e=>setView(e.target.value)}>{Object.entries(BATTLE_VIEWS).map(([id,v])=><option key={id} value={id}>{v.label}</option>)}</select></label>
       <label><input type="checkbox" checked={studying} onChange={e=>setStudying(e.target.checked)}/>퀴즈 중</label>
       <label><input type="checkbox" checked={danger} onChange={e=>setDanger(e.target.checked)}/>체력 위기</label>
