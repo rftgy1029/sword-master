@@ -1,6 +1,6 @@
 # S’word Master 캐릭터 원본
 
-기본 화면의 실제 3D 모델은 `public/models/`, Blender 제작 원본은 `scripts/create_3d_assets.py`입니다. [UI·3D 구현 기록](../../docs/UI_3D_IMPLEMENTATION.md)을 참고하세요. 아래 일러스트와 픽셀 자료는 간편 화면과 보관용 원본입니다.
+기본 화면의 실제 3D 모델은 `public/models/`, Blender 제작 원본은 `scripts/create_3d_assets.py`입니다. [UI·3D 구현 기록](../../docs/implementation/UI_3D_IMPLEMENTATION.md)을 참고하세요. 아래 일러스트와 픽셀 자료는 간편 화면과 보관용 원본입니다.
 
 ## 간편 화면의 일러스트 캐릭터
 

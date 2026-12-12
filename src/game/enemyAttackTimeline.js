@@ -4,6 +4,7 @@ const easeIn = (value) => clamp(value) ** 2;
 
 /** 용사와 적이 서 있는 자리 사이의 거리(장면 단위). 3D 장면의 -2.3 ~ 2.3과 같다. */
 export const STAGE_GAP = 4.6;
+export const PARRY_PREPARE_MS = 900;
 
 // 몬스터별 공격 모양·색·사거리. reach는 타격 순간 몬스터 중심과 용사 중심 사이의 거리(장면 단위)다.
 // 발톱·돌진처럼 몸으로 부딪치는 공격은 가깝게, 무기를 휘두르는 공격은 무기 길이만큼 떨어져서 멈춘다.
@@ -57,11 +58,13 @@ export function enemyActionPlan(type, action) {
     duration: base.duration, moment: base.moment, hits: [] };
 }
 
+export const enemyAttackLaunch = (plan) => plan.hits[0] - plan.lunge;
+
 // 하나의 연속된 움직임이 몬스터를 움직인다. 타격별로 따로 만든 움직임이 서로 겹쳐 지워지지 않는다.
 export function enemyAttackPose(plan, elapsed) {
   const time = Math.max(0, Math.min(plan.duration, elapsed));
-  const first = plan.hits[0], last = plan.hits.at(-1);
-  const launch = first - plan.lunge;
+  const last = plan.hits.at(-1);
+  const launch = enemyAttackLaunch(plan);
   const prepare = smooth(time / plan.windup);
   const drive = smooth((time - launch) / (plan.lunge - 15));
   const recover = smooth((time - last - 150) / (plan.duration - last - 190));

@@ -1,7 +1,7 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { TIERS } from '../vocabulary.js';
-import { CARDS, MONSTERS, NODE_TYPES, RELICS, cardDetails, describeCard } from '../game/catalog.js';
-import { enemyAttackCue, enemyDamageImpacts, intentFor, reachableNodes } from '../game/engine.js';
+import { CARDS, MONSTERS, NODE_TYPES, PARRY_ENERGY, RELICS, cardDetails, describeCard } from '../game/catalog.js';
+import { CHALLENGE_RULES, enemyAttackCue, enemyDamageImpacts, enemyRage, intentFor, reachableNodes, resolveTurnReaction } from '../game/engine.js';
 import { questionById, questionPool } from '../game/quiz.js';
 import { cardRoleTone, liveCardEffects, previewCardPlay, summarizeCardEffect } from '../game/cardPreview.js';
 import { schoolClearCount } from '../survey.js';
@@ -9,6 +9,8 @@ import { TierCrest } from './VocabularyDialog.jsx';
 import CombatScene from './CombatScene.jsx';
 import DungeonEntrance from './DungeonEntrance.jsx';
 import BattleQuizDock from './BattleQuizDock.jsx';
+import BattleReactionDock from './BattleReactionDock.jsx';
+import BattleRecallDock from './BattleRecallDock.jsx';
 import { TransitionVeil, useSceneTransition } from './SceneTransition.jsx';
 import { useCardDeal } from './useCardDeal.js';
 import { navigateTiers } from '../game/tierNavigation.js';
@@ -28,6 +30,7 @@ import { ADMIN_MODE, useAdmin } from '../admin/entry.js';
 import './adventure.css';
 
 const tierLabel = (id) => TIERS.find((t) => t.id === id)?.label;
+const wordTotal = (questions) => new Set(questions.map((q) => q.wordId)).size;
 const seed = () => globalThis.crypto.getRandomValues(new Uint32Array(1))[0];
 
 export function navigateGameButtons(event) {
@@ -168,7 +171,7 @@ function Relic({ relic, children }) {
   </div></div>;
 }
 
-function DungeonMap({ run, onSelect, onExpand, motionPreference = 'normal' }) {
+function DungeonMap({ run, onSelect, onExpand, upgradeNotice, saveError, motionPreference = 'normal' }) {
   const section = useRef(null);
   const routes = reachableNodes(run);
   const reachable = new Set(routes.map((n) => n.id));
@@ -246,6 +249,10 @@ function DungeonMap({ run, onSelect, onExpand, motionPreference = 'normal' }) {
       <aside className="map-selection" aria-label="경로 선택">
         <div className="map-selection-head"><h4>어디로 갈까요?</h4>
           <span className="map-floor-chip">{`${floorLabel(run.floor + 1)} / 8층`}</span></div>
+        {upgradeNotice && <div className="game-notice map-upgrade-notice" role="status">
+          <strong>{CARDS[upgradeNotice.type].name} 1장 {saveError ? '강화 · 이번 접속에만 적용' : '강화 완료'}</strong>
+          <span>{describeCard(upgradeNotice)} → {describeCard({ ...upgradeNotice, upgraded: true })}</span>
+        </div>}
         <div className="map-route-options" data-keyboard-group style={{ '--route-count': Math.max(1, routes.length) }}>
           {routes.map((node, index) => <button key={node.id} data-node-id={node.id}
             className={`map-node map-route-option tone-${ROUTE_LOOK[node.type].tone}${highlight === node.id ? ' is-highlighted' : ''}${destination?.id === node.id ? ' is-destination' : ''}`}
@@ -278,6 +285,7 @@ function Battle({ run, wordbooks, dispatch, motionPreference, shortcutConfirm = 
   const dealCanvas = useRef(null);
   const shortcut = useRef(null);
   const toastTimer = useRef(null);
+  const recallSource = useRef(null);
   const wrongRevealTimer = useRef(null);
   const handledFeedbackKey = useRef(null);
   const autoAckedKey = useRef(null);
@@ -292,6 +300,10 @@ function Battle({ run, wordbooks, dispatch, motionPreference, shortcutConfirm = 
   const loading = visualStatus === 'loading';
   const canAnimate = visualStatus === 'ready';
   const [fatalEffect, setFatalEffect] = useState(null);
+  const fatalAction = useRef(null);
+  const [reactionOpen, setReactionOpen] = useState(false);
+  const [parryPhase, setParryPhase] = useState(null);
+  const [reactionNote, setReactionNote] = useState(null);
   const attackCue = useRef(null);
   const fatalResolved = useRef(false);
   const fatal = !!fatalEffect;
@@ -313,8 +325,10 @@ function Battle({ run, wordbooks, dispatch, motionPreference, shortcutConfirm = 
   const pending = b.pending;
   const feedback = b.feedback;
   const inQuiz = Boolean(pending || feedback);
-  const locked = inQuiz;
+  const counterVictory = b.effect.parryCounter && b.enemy.hp === 0;
+  const locked = inQuiz || reactionOpen || Boolean(b.recall || b.counterPending || counterVictory);
   const intent = intentFor(b.enemy);
+  const parryCue = useMemo(() => reactionOpen && b.parry ? enemyAttackCue(b.enemy) : null, [reactionOpen, b.enemy, b.parry]);
   const combatEffect = fatalEffect ?? b.effect;
   const enemyActing = skillBusy && ['hurt', 'enemy'].includes(combatEffect.kind);
   const cue = attackCue.current?.id === combatEffect.id ? attackCue.current.cue : undefined;
@@ -332,9 +346,10 @@ function Battle({ run, wordbooks, dispatch, motionPreference, shortcutConfirm = 
   const hand = useMemo(() => b.hand.map((uid) => run.deck.find((c) => c.uid === uid)), [b.hand, run.deck]);
   const playableCount = useMemo(() => hand.filter((card) => infiniteEnergy || CARDS[card.type].cost <= b.energy).length, [hand, b.energy, infiniteEnergy]);
   const deal = useCardDeal({ section, canvas: dealCanvas, cards: hand, turn: b.turn, drawCount: b.draw.length,
-    suspended: locked || skillBusy || loading, animateOpening,
+    suspended: locked || skillBusy || loading, animateOpening, recallSource,
     motionPreference: visualStatus === 'fallback' ? 'off' : motionPreference, onOpeningDone });
   const busy = loading || skillBusy || (!inQuiz && deal.busy) || fatal;
+  const showRecall = b.recall && !busy && !inQuiz && b.enemy.hp > 0;
   // 카드 분배 연출만 진행 중일 때: 입력은 막되(playCard의 busy 검사) 카드가 흐리게 '사용 불가'로 보이지 않게 한다.
   const dealOnly = !inQuiz && deal.busy && !loading && !skillBusy && !fatal;
 
@@ -367,6 +382,11 @@ function Battle({ run, wordbooks, dispatch, motionPreference, shortcutConfirm = 
   useEffect(() => { if (!skillBusy) setShownBlock(b.block); }, [skillBusy, b.block]);
   useEffect(() => { if (!skillBusy) setShownIntent(intentFor(b.enemy)); }, [skillBusy, b.enemy]);
   useEffect(() => { if (!enemyActing) setShownEnergy(b.energy); }, [enemyActing, b.energy]);
+  useEffect(() => {
+    if (!reactionNote) return undefined;
+    const timer = setTimeout(() => setReactionNote(null), 1800);
+    return () => clearTimeout(timer);
+  }, [reactionNote]);
 
   const showToast = (toast, durationMs = 1900) => {
     const id = Date.now() + Math.random();
@@ -441,6 +461,20 @@ function Battle({ run, wordbooks, dispatch, motionPreference, shortcutConfirm = 
     return undefined;
   }, [feedback, feedbackKey, loading, skillBusy, wrongTimerDoneKey, b.enemy.hp, canAnimate, reducedMotion, dispatch, transition]);
 
+  useEffect(() => {
+    if ((!b.counterPending && !counterVictory) || inQuiz || loading || skillBusy) return undefined;
+    const action = { type: 'RESOLVE_PARRY_COUNTER', effectId: b.effect.id };
+    const timer = setTimeout(() => {
+      if (counterVictory) transition(() => dispatch(action));
+      else if (dispatch(action)) {
+        const amount = Math.min(b.enemy.hp, Math.max(0, b.counterPending - b.enemy.block));
+        setReactionNote({ title: '패링 반격', detail: `피해 ${amount}`, positive: true });
+        if (canAnimate) setSkillBusy(true);
+      }
+    }, reducedMotion ? 70 : 160);
+    return () => clearTimeout(timer);
+  }, [b.counterPending, b.effect.id, b.enemy.hp, b.enemy.block, counterVictory, inQuiz, loading, skillBusy, canAnimate, reducedMotion, dispatch, transition]);
+
   const pendingQuestionId = pending?.question?.id;
   useEffect(() => {
     if (busy || feedback) return;
@@ -477,13 +511,13 @@ function Battle({ run, wordbooks, dispatch, motionPreference, shortcutConfirm = 
   }, [admin]);
 
   useEffect(() => {
-    if (!ADMIN_MODE || feedback || pending || loading || skillBusy || b.enemy.hp > 0) return undefined;
+    if (!ADMIN_MODE || counterVictory || feedback || pending || loading || skillBusy || b.enemy.hp > 0) return undefined;
     const delay = canAnimate ? (reducedMotion ? 90 : 180) : (reducedMotion ? 150 : 280);
     const timer = setTimeout(() => {
       transition(() => dispatch({ type: 'ADMIN_FINISH_VICTORY' }));
     }, delay);
     return () => clearTimeout(timer);
-  }, [feedback, pending, loading, skillBusy, b.enemy.hp, canAnimate, reducedMotion, dispatch, transition]);
+  }, [feedback, pending, loading, skillBusy, b.enemy.hp, counterVictory, canAnimate, reducedMotion, dispatch, transition]);
 
   useEffect(() => {
     const onKeyDown = (event) => {
@@ -503,23 +537,47 @@ function Battle({ run, wordbooks, dispatch, motionPreference, shortcutConfirm = 
     return () => document.removeEventListener('keydown', onKeyDown);
   }, [busy, locked, hand, b.energy, dispatch, shortcutConfirm, infiniteEnergy, skipQuiz, canAnimate]);
 
-  const endTurn = () => {
-    if (busy || locked) return;
-    if (!canAnimate) { dispatch({ type: 'END_TURN' }); return; }
+  const resolveEndTurn = ({ tactics, outcome } = {}) => {
+    const action = { type: 'END_TURN', turn: b.turn, tactics, parry: outcome === 'success' };
+    const { parry, guard, draw, counterDamage } = resolveTurnReaction(b, intent, action);
+    const parried = parry === 'success';
+    const hits = intent.kind === 'attack' ? enemyDamageImpacts(intent,
+      invincible ? intent.value * (intent.hits ?? 1) + 999 : b.block + guard, parried) : [];
+    const amount = hits.reduce((total, hit) => total + hit, 0);
+    const lethal = amount >= run.hp;
+    const parryDetail = lethal ? '첫 타격 무효' : counterDamage ? '첫 타격 무효 · 반격 준비' : `첫 타격 무효 · 다음 턴 에너지 +${PARRY_ENERGY}`;
+    const note = parried ? { title: '패링 성공', detail: parryDetail, positive: true }
+      : outcome === 'early' ? { title: '패링 실패', detail: '신호보다 일찍 눌렀어요.' }
+        : outcome === 'late' ? { title: '패링 실패', detail: '패링 시간이 지났어요.' }
+          : guard ? { title: '수비 태세', detail: `이번 공격 방어 +${guard}`, positive: true }
+            : draw ? { title: '공세 태세', detail: `다음 턴 카드 +${draw}장`, positive: true } : null;
+    setReactionOpen(false);
+    setParryPhase(null);
+    setReactionNote(note);
+    if (!canAnimate) { dispatch(action); return; }
     const id = b.effect.id + 1;
     if (intent.kind === 'attack') {
-      const impacts = invincible
-        ? enemyDamageImpacts(intent, intent.value * (intent.hits ?? 1) + 999)
-        : enemyDamageImpacts(intent, b.block);
-      const amount = impacts.reduce((total, hit) => total + hit, 0);
-      attackCue.current = { id, cue: enemyAttackCue(b.enemy, intent) };
-      if (!invincible && amount >= run.hp) {
+      attackCue.current = { id, cue: { ...enemyAttackCue(b.enemy, intent), prepared: parryPhase === 'ready' } };
+      if (lethal) {
+        fatalAction.current = action;
         setSkillBusy(true);
-        setFatalEffect({ id, kind: 'hurt', amount, impacts });
+        setFatalEffect({ id, kind: 'hurt', amount, impacts: hits, ...(parried && { parried: true }) });
         return;
       }
     }
-    if (dispatch({ type: 'END_TURN' })) setSkillBusy(true);
+    if (dispatch(action)) setSkillBusy(true);
+  };
+  const endTurn = () => {
+    if (busy || locked) return;
+    if (intent.kind === 'attack' && (b.parry || b.tactics)) {
+      setReactionNote(null);
+      setReactionOpen(true);
+    } else resolveEndTurn();
+  };
+  const recoverCard = (uid) => {
+    recallSource.current = uid;
+    if (dispatch({ type: 'RECOVER_CARD', effectId: b.effect.id, uid })) setAnswerToast(null);
+    else recallSource.current = null;
   };
 
   useEffect(() => {
@@ -559,6 +617,7 @@ function Battle({ run, wordbooks, dispatch, motionPreference, shortcutConfirm = 
     : enemyActing
       ? (combatEffect.kind === 'hurt' ? '적의 공격!' : '적이 행동하는 중…')
       : '';
+  const rage = enemyRage(b.enemy);
 
   return <div className={`battle-host${loading ? ' is-loading' : ''}`}>
     {loading && <div className="battle-loading" role="status">
@@ -575,7 +634,9 @@ function Battle({ run, wordbooks, dispatch, motionPreference, shortcutConfirm = 
               previewValue={cardPreview && cardPreview.healGain > 0 ? cardPreview.playerHpAfter : null}
               previewKind={playerPreviewKind} previewLabel={playerPreviewLabel} />
           </section>
-          <span className="battle-turn" aria-label={`${b.turn}턴`}>TURN <strong>{String(b.turn).padStart(2, '0')}</strong></span>
+          <span className={`battle-turn${rage ? ' is-enraged' : ''}`} aria-label={`${b.turn}턴${run.challenge ? `, 도전 전투${rage ? `, 격노로 타격당 피해 ${rage} 증가` : ''}` : ''}`}>
+            {rage ? `격노 +${rage}` : run.challenge ? '도전' : 'TURN'} <strong>{String(b.turn).padStart(2, '0')}</strong>
+          </span>
           <section className="combatant-hud enemy-hud" aria-label="적 상태">
             <div className="combatant-heading"><h3>{MONSTERS[b.enemy.type].name}</h3></div>
             <CombatHealthBar value={shownEnemyHP} max={b.enemy.maxHp} label="적 체력" motionPreference={motionPreference}
@@ -587,6 +648,7 @@ function Battle({ run, wordbooks, dispatch, motionPreference, shortcutConfirm = 
 
         <div className="battlefield">
           <CombatScene enemy={b.enemy} effect={combatEffect} playerDead={fatal} cue={cue} motionPreference={motionPreference}
+            parryPhase={parryPhase} parryCue={parryCue}
             playerIndicators={shownPlayerHP > 0 && <>
               {cardPreview && cardPreview.heroBadges.length > 0 && <div className="hero-preview-pills" aria-hidden="true">
                 {cardPreview.heroBadges.map((badge) => <span key={badge.text} className={`hero-preview-pill tone-${badge.kind}`}>{badge.text}</span>)}
@@ -608,7 +670,7 @@ function Battle({ run, wordbooks, dispatch, motionPreference, shortcutConfirm = 
               setSkillBusy(value);
               if (!value && fatalEffect?.id === effectId && !fatalResolved.current) {
                 fatalResolved.current = true;
-                transition(() => dispatch({ type: 'END_TURN' }));
+                transition(() => dispatch(fatalAction.current));
               }
             }} />
 
@@ -616,19 +678,32 @@ function Battle({ run, wordbooks, dispatch, motionPreference, shortcutConfirm = 
             {run.relics.map((relic) => <BattleRelicChip key={relic.id} relic={relic} onInspect={onInspect} />)}
           </div>}
 
-          {!pending && answerToast && <div key={answerToast.id} className={`battle-answer-toast is-${answerToast.tone ?? 'correct'}`} role="status" aria-live="polite">
+          {!pending && answerToast && !reactionOpen && !showRecall && !reactionNote && <div key={answerToast.id} className={`battle-answer-toast is-${answerToast.tone ?? 'correct'}`} role="status" aria-live="polite">
             <span className="toast-check" aria-hidden="true">{answerToast.tone === 'wrong' ? '✕' : '✓'}</span>
             <strong lang="en">{answerToast.term}</strong>
             <span className="toast-sep" aria-hidden="true">=</span>
             <span className="toast-meaning">{answerToast.meaning}</span>
             {answerToast.badge && <small className="toast-card">{answerToast.badge}</small>}
           </div>}
+          {reactionNote && <div className={`battle-reaction-result${reactionNote.positive ? ' is-positive' : ''}`} role="status">
+            <strong>{reactionNote.title}</strong><span>{reactionNote.detail}</span>
+          </div>}
 
+          {visualStatus === 'fallback' && (shownIntent.interruptTarget || shownIntent.interruptRemaining || shownIntent.interrupted) &&
+            <div className="battle-interrupt-fallback" role="status">{shownIntent.interrupted ? '강타 저지 · 공격 없음'
+              : shownIntent.interruptTarget ? shownIntent.label : `강타 ${shownIntent.value} · 피해 ${shownIntent.interruptRemaining} 더 주면 저지`}</div>}
           {stageStatus && <div className="battle-stage-status" role="status">{stageStatus}</div>}
         </div>
       </div>
 
-      <div className={`battle-controls battle-dock${inQuiz ? ' is-quiz-mode' : ''}`}>
+      {reactionOpen && <BattleReactionDock battle={b} intent={intent} reducedMotion={reducedMotion || motionPreference === 'reduced'}
+        onParryPhase={setParryPhase} onResolve={resolveEndTurn} onCancel={() => {
+        setReactionOpen(false);
+        setParryPhase(null);
+        if (!document.hidden) requestAnimationFrame(() => section.current?.querySelector('.end-turn')?.focus({ preventScroll: true }));
+      }} />}
+      {showRecall && <BattleRecallDock cards={[...b.discard].reverse().map((uid) => run.deck.find((card) => card.uid === uid))} onChoose={recoverCard} />}
+      <div className={`battle-controls battle-dock${inQuiz ? ' is-quiz-mode' : ''}${reactionOpen || showRecall ? ' is-reaction-mode' : ''}`} inert={reactionOpen || Boolean(showRecall)}>
         <div className="dock-side dock-left">
           <CombatEnergy energy={shownEnergy} playable={playableCount}
             previewCost={infiniteEnergy ? 0 : (cardPreview?.cost ?? 0)}
@@ -691,7 +766,7 @@ function Battle({ run, wordbooks, dispatch, motionPreference, shortcutConfirm = 
           <button className={`game-primary end-turn${!locked && !busy && playableCount === 0 ? ' is-suggested' : ''}`}
             disabled={locked || busy}
             data-initial-focus={!inQuiz && !locked && playableCount === 0 ? '' : undefined}
-            onClick={endTurn}><span>턴 종료</span><kbd className="end-turn-key" aria-hidden="true">↵</kbd></button>
+            onClick={endTurn}><span>{intent.kind === 'attack' && (b.parry || b.tactics) ? '대응 · 턴 종료' : '턴 종료'}</span><kbd className="end-turn-key" aria-hidden="true">↵</kbd></button>
           <PileButton kind="discard" count={b.discard.length} exhaust={b.exhaust.length} onClick={() => onInspect?.('log')} />
         </div>
       </div>
@@ -864,7 +939,7 @@ function Reward({ run, dispatch }) {
   </section>;
 }
 
-function Services({ run, dispatch }) {
+function Services({ run, dispatch, onRestUpgrade }) {
   const rest = run.phase === 'rest';
   const [tab, setTab] = useState('cards');
   const [spark, setSpark] = useState(null);
@@ -872,8 +947,9 @@ function Services({ run, dispatch }) {
   useEffect(() => () => clearTimeout(pending.current), []);
   const perform = (action) => {
     if (pending.current) return;
-    if (rest) {
-      setSpark({ id: Date.now(), kind: action.type === 'REST' ? 'healing' : 'forging' });
+    if (rest && action.type === 'UPGRADE_CARD') onRestUpgrade(action);
+    else if (rest) {
+      setSpark({ id: Date.now(), kind: 'healing' });
       pending.current = setTimeout(() => { pending.current = null; dispatch(action); }, 300);
     } else if (dispatch(action)) setSpark({ id: Date.now(), kind: 'forging' });
   };
@@ -981,30 +1057,39 @@ function TierSelection({ progress, dispatch, onStarted, onTutorial }) {
   const selection = useRef(null);
   const startButton = useRef(null);
   const [tier, setTier] = useState('bronze');
-  const [armedTier, setArmedTier] = useState(null);
-  const enter = (id) => transition(() => {
-    if (dispatch({ type: 'START', tier: id, seed: seed() })) onStarted();
-  });
-  const pickTier = (id) => {
-    if (armedTier === id && tier === id) return enter(id);
-    setTier(id);
-    setArmedTier(id);
-  };
+  const [quizScope, setQuizScope] = useState('cumulative');
+  const [challenge, setChallenge] = useState(false);
+  const [advanceFocus, setAdvanceFocus] = useState(false);
+  const scopeGroup = useRef(null);
+  useLayoutEffect(() => {
+    if (!advanceFocus) return;
+    (scopeGroup.current?.querySelector(':checked') ?? startButton.current)?.focus();
+    setAdvanceFocus(false);
+  }, [advanceFocus]);
   const ongoing = progress.run && progress.run.phase !== 'result';
   const wordbooks = progress.wordbooks ?? [];
   const personal = wordbooks.some((book) => book.id === tier);
-  const pool = questionPool(tier, wordbooks);
-  const wordCount = new Set(pool.map((q) => q.wordId)).size;
+  const showScopes = !personal && tier !== 'bronze';
+  const scope = showScopes ? quizScope : 'cumulative';
+  const cumulativePool = questionPool(tier, wordbooks);
+  const focusedPool = showScopes ? questionPool(tier, wordbooks, 'tier') : null;
+  const pool = scope === 'tier' ? focusedPool : cumulativePool;
+  const wordCount = wordTotal(pool);
   const selectedName = wordbooks.find((book) => book.id === tier)?.name ?? tierLabel(tier);
   const selectedClears = (personal ? progress.learning.bookClears : progress.learning.clears)?.[tier] ?? 0;
+
+  const enter = () => transition(() => {
+    if (dispatch({ type: 'START', tier, scope, challenge, seed: seed() })) onStarted();
+  });
   return <section ref={selection} className="tier-selection" onKeyDown={(event) => navigateTiers(event, {
     tiers: [...selection.current.querySelectorAll('[data-tier]:not(:disabled)')], start: startButton.current, select: setTier,
+    advance: (id) => { setTier(id); setAdvanceFocus(true); }, selectedScope: scopeGroup.current?.querySelector(':checked'),
   })}>
     <div className="tier-selection-scroll"><div className="tier-selection-content">
       <div className="tier-selection-heading">
         <div className="tier-heading-copy">
           <h3>학습 범위 선택</h3>
-          <p className="tier-selection-help">{personal ? '선택한 내 단어장으로 모험합니다.' : '선택한 티어와 그 아래 티어의 단어가 출제됩니다.'}</p>
+          <p className="tier-selection-help">{personal ? '선택한 내 단어장으로 모험합니다.' : '티어를 고른 뒤 아래에서 출제 범위를 확인하세요.'}</p>
         </div>
         <div className="tier-heading-actions">
           {wordbooks.length > 0 && <select className="tier-book-select" aria-label="내 단어장 선택" value={personal ? tier : ''} onChange={(event) => setTier(event.target.value || 'bronze')}>
@@ -1016,7 +1101,8 @@ function TierSelection({ progress, dispatch, onStarted, onTutorial }) {
           </button>}
           <details className="tier-guide"><summary aria-label="모험 정보와 출제 안내"><span className="tier-guide-title">출제 </span>안내</summary><div className="tier-guide-content">
             <div className="adventure-brief"><p><span>시작 덱</span><strong>12장 · 에너지 3 · HP 72</strong></p><p><span>던전</span><strong>8층 · 갈림길 · 보스 1체</strong></p><p><span>출제 범위</span><strong>단어 {wordCount}개 · 문제 {pool.length}개</strong></p></div>
-            <p className="game-help">정예와 보스는 첫 문제에 답을 직접 입력합니다. 같은 단어는 두 층을 건너뛴 뒤 다시 나옵니다. 출제할 단어가 부족하면 더 일찍 나올 수 있습니다.</p>
+            <p className="game-help">일반전과 보스전에서는 객관식에 철자 채우기, 숙어 조립, 문장 빈칸이 무작위로 섞입니다. 문장 빈칸에 쓸 예문이 없으면 영단어를 직접 입력합니다.</p>
+            <p className="game-help">정예전 첫 문제는 영단어 직접 입력입니다. 같은 단어는 보통 두 층을 건너뛴 뒤 다시 나옵니다.</p>
           </div></details>
         </div>
       </div>
@@ -1025,15 +1111,15 @@ function TierSelection({ progress, dispatch, onStarted, onTutorial }) {
           const isSelected = t.id === tier;
           const clears = progress.learning.clears[t.id] ?? 0;
           const countLabel = `누적 ${t.count.toLocaleString()}개 단어`;
-          return <button key={t.id} data-tier={t.id} className={`tier-choice tier-${t.id}`} aria-pressed={isSelected} data-initial-focus={i === 0 ? '' : undefined} onBlur={() => setArmedTier(null)} onClick={() => pickTier(t.id)}
+          return <button type="button" key={t.id} data-tier={t.id} className={`tier-choice tier-${t.id}`} aria-pressed={isSelected} data-initial-focus={i === 0 ? '' : undefined} onClick={() => setTier(t.id)}
             aria-label={`${t.label}, ${countLabel}`}>
             <span className="tier-accent-bar" aria-hidden="true" />
             <span className="tier-crest-wrap"><TierCrest tier={t.id} /></span>
             <span className="tier-card-title"><strong>{t.label}</strong><small>{t.english}</small></span>
             <span className="tier-word-count">{countLabel}</span>
             <small className="tier-condition">
-              <span className="tier-condition-full">{armedTier === t.id ? (ongoing ? '다시 누르면 교체 후 입장' : '다시 누르면 입장') : isSelected ? '✓ 선택됨' : clears > 0 ? `★ 클리어 ${clears}회` : '선택 가능'}</span>
-              <span className="tier-condition-compact" aria-hidden="true">{armedTier === t.id ? '다시 눌러 입장' : isSelected ? '✓ 선택' : clears > 0 ? `★${clears}` : '가능'}</span>
+              <span className="tier-condition-full">{isSelected ? '✓ 선택됨' : clears > 0 ? `★ 클리어 ${clears}회` : '선택 가능'}</span>
+              <span className="tier-condition-compact" aria-hidden="true">{isSelected ? '✓ 선택' : clears > 0 ? `★${clears}` : '가능'}</span>
             </small>
           </button>;
         })}
@@ -1059,15 +1145,43 @@ function TierSelection({ progress, dispatch, onStarted, onTutorial }) {
     </div></div>
     <div className="tier-entry-actions"><div className="tier-entry-content">
       {ongoing && <p id="tier-restart-notice" className="game-notice"><strong>{tierLabel(progress.run.tier) ?? wordbooks.find((book) => book.id === progress.run.tier)?.name} 모험 교체</strong><span>덱·유물 초기화 · 학습 기록 유지</span></p>}
-      <div className="tier-entry-row">
-        <div className="tier-entry-summary">
+      {showScopes && <fieldset className="tier-scope" ref={scopeGroup}>
+        <legend>출제 범위</legend>
+        <div className="tier-scope-options">
+          {[
+            ['cumulative', '누적 복습', `브론즈~${selectedName}`, cumulativePool],
+            ['tier', `${selectedName}만`, `${selectedName} 단어만`, focusedPool],
+          ].map(([value, label, detail, questions]) => {
+            const count = wordTotal(questions).toLocaleString();
+            return <label className="tier-scope-option" key={value}>
+              <input type="radio" name="adventure-quiz-scope" value={value} checked={scope === value}
+                aria-labelledby={`tier-scope-${value}`} aria-describedby={`tier-scope-detail-${value}`} onChange={() => setQuizScope(value)} />
+              <span className="tier-scope-copy">
+                <strong id={`tier-scope-${value}`}>{label} <span className="tier-scope-count">· {count}개</span></strong>
+                <small id={`tier-scope-detail-${value}`}>{detail}</small>
+              </span>
+            </label>;
+          })}
+        </div>
+        {tier === 'master' && scope === 'tier' && <small className="tier-scope-note" role="status">범위가 좁아 단어가 반복될 수 있어요.</small>}
+      </fieldset>}
+      <label className="tier-challenge tier-scope-option">
+        <input type="checkbox" checked={challenge} onChange={(event) => setChallenge(event.target.checked)}
+          aria-labelledby="tier-challenge-label" aria-describedby="tier-challenge-detail" />
+        <span className="tier-scope-copy">
+          <strong id="tier-challenge-label">도전 전투</strong>
+          <small id="tier-challenge-detail">적 체력 +{CHALLENGE_RULES.extraHp}% · {CHALLENGE_RULES.rageInterval + 1}턴부터 {CHALLENGE_RULES.rageInterval}턴마다 적의 타격당 피해 +{CHALLENGE_RULES.rageBonus} (최대 +{CHALLENGE_RULES.maxRage})</small>
+        </span>
+      </label>
+      <div className={`tier-entry-row${showScopes ? ' has-quiz-scope' : ''}`}>
+        {!showScopes && <div className="tier-entry-summary">
           <TierCrest tier={personal ? 'personal' : tier} />
           <div>
             <p className="game-eyebrow">선택한 범위로 입장</p>
             <p aria-live="polite" aria-atomic="true"><strong>{selectedName}</strong><span>단어 {wordCount.toLocaleString()}개</span></p>
           </div>
-        </div>
-        <button ref={startButton} className="game-primary tier-start" aria-describedby={ongoing ? 'tier-restart-notice' : undefined} onClick={() => enter(tier)}>{ongoing ? '모험 교체 후 입장' : '던전 입장하기'} <span aria-hidden="true">▸</span></button>
+        </div>}
+        <button type="button" ref={startButton} className="game-primary tier-start" aria-describedby={ongoing ? 'tier-restart-notice' : undefined} onClick={enter}>{ongoing ? '모험 교체 후 입장' : '던전 입장하기'} <span aria-hidden="true">▸</span></button>
       </div>
     </div></div>
   </section>;
@@ -1083,7 +1197,7 @@ function Result({ run, scopeLabel, progress, onClose }) {
       <div className="result-hero">
         <div className="location-scene result-scene"><SceneView mode="result" won={run.result.won} /></div>
         <div className="result-summary-col">
-          <p className="game-eyebrow">{run.result.won ? '석문 돌파' : '모험의 끝'}</p>
+          <p className="game-eyebrow">{run.result.won ? '석문 돌파' : '모험의 끝'}{run.challenge && ' · 도전 전투'}</p>
           <h3>{run.result.won ? '석문을 돌파했습니다' : '다음 도전을 준비하세요'}</h3>
           <div className="result-metrics">
             <div><span>범위</span><strong>{scopeLabel}{school && (run.quizScope === 'tier' ? ' · 이 티어만' : ' · 하위 티어 포함')}</strong></div>
@@ -1114,8 +1228,14 @@ export default function AdventureDialog({ progress, dispatch, error, newAdventur
   const [entering, setEntering] = useState(false);
   const [inspect, setInspect] = useState(null);
   const [battleHeroHp, setBattleHeroHp] = useState(null);
+  const [restUpgrade, setRestUpgrade] = useState(null);
   const previousPhase = useRef(null);
   const run = progress.run;
+  const upgradeAtRest = (action) => {
+    const card = run.deck.find(({ uid }) => uid === action.uid);
+    // Apply (and attempt storage) before changing screens or showing success.
+    if (card && dispatch(action)) setRestUpgrade({ floor: run.floor, card });
+  };
   const activeInspect = run ? inspect : null;
   const inspectionCloseLabel = {
     deck: '덱 닫고 모험으로 돌아가기',
@@ -1136,7 +1256,7 @@ export default function AdventureDialog({ progress, dispatch, error, newAdventur
   const entranceScope = phase === 'entry' && run ? {
     id: book ? 'personal' : run.tier,
     label: scopeLabel,
-    count: new Set(questionPool(run.tier, wordbooks, run.quizScope).map((q) => q.wordId)).size,
+    count: wordTotal(questionPool(run.tier, wordbooks, run.quizScope)),
   } : null;
   const inCombat = phase === 'battle' && !activeInspect;
   const isMapView = activeInspect === 'map' || (!activeInspect && !choosing && phase === 'map');
@@ -1218,7 +1338,7 @@ export default function AdventureDialog({ progress, dispatch, error, newAdventur
         <div className="adventure-bar-lead">
           {!choosing && run && <TierCrest tier={book ? 'personal' : run.tier} small />}
           <h2 id="adventure-title" className="adventure-title" tabIndex={-1}>{headingTitle}</h2>
-          {phase !== 'tier' && scopeLabel && <span className="topbar-phase-scope">{scopeLabel}</span>}
+          {phase !== 'tier' && scopeLabel && <span className="topbar-phase-scope">{scopeLabel}{run?.challenge && ' · 도전'}</span>}
         </div>
         {showRunStats && <div className="adventure-bar-stats">
           <span className="topbar-floor" title={run.floor < 0 ? '던전 입구' : `${run.floor + 1}층 / 전체 8층`}>
@@ -1256,12 +1376,12 @@ export default function AdventureDialog({ progress, dispatch, error, newAdventur
             {activeInspect === 'log' && <button className="game-secondary inspect-back phase-next-action" data-initial-focus onClick={() => transition(() => setInspect(null))}>← 모험으로 돌아가기</button>}
           </div></div>
         </section>
-          : choosing ? <TierSelection progress={progress} dispatch={dispatch} onTutorial={onTutorial} onStarted={() => { setChoosing(false); setEntering(true); }} />
+          : choosing ? <TierSelection progress={progress} dispatch={dispatch} onTutorial={onTutorial} onStarted={() => { setRestUpgrade(null); setChoosing(false); setEntering(true); }} />
             : phase === 'entry' ? <DungeonEntrance tier={entranceScope} motionPreference={motionPreference} onComplete={() => transition(() => setEntering(false))} />
-              : phase === 'map' ? <DungeonMap key={run.floor} run={run} onExpand={() => openInspect('map')} motionPreference={motionPreference} onSelect={(id) => transition(() => { if (dispatch({ type: 'SELECT_NODE', id })) setAnimateBattle(true); })} />
+              : phase === 'map' ? <DungeonMap key={run.floor} run={run} onExpand={() => openInspect('map')} upgradeNotice={restUpgrade?.floor === run.floor ? restUpgrade.card : null} saveError={error} motionPreference={motionPreference} onSelect={(id) => transition(() => { if (dispatch({ type: 'SELECT_NODE', id })) setAnimateBattle(true); })} />
                 : phase === 'battle' ? <Battle key={run.floor} run={run} wordbooks={wordbooks} dispatch={dispatch} motionPreference={motionPreference} shortcutConfirm={shortcutConfirm} animateOpening={animateBattle} onOpeningDone={() => setAnimateBattle(false)} onInspect={openInspect} onHeroHpChange={setBattleHeroHp} />
                   : phase === 'reward' ? <Reward run={run} dispatch={(action) => action.type === 'LEAVE_REWARD' ? transition(() => dispatch(action)) : dispatch(action)} />
-                    : ['rest', 'forge'].includes(phase) ? <Services key={`${phase}-${run.floor}`} run={run} dispatch={(action) => action.type === 'LEAVE_FORGE' || phase === 'rest' ? transition(() => dispatch(action)) : dispatch(action)} />
+                    : ['rest', 'forge'].includes(phase) ? <Services key={`${phase}-${run.floor}`} run={run} onRestUpgrade={upgradeAtRest} dispatch={(action) => action.type === 'LEAVE_FORGE' || phase === 'rest' ? transition(() => dispatch(action)) : dispatch(action)} />
                       : phase === 'result' ? <Result run={run} scopeLabel={scopeLabel} progress={progress} onClose={returnToTitle} /> : <p>이어서 진행할 모험이 없습니다.</p>}
     </div>
     {!inCombat && !['tier', 'entry', 'map'].includes(phase) && <footer className="game-footer"><span><kbd>방향키</kbd> 항목 이동 <kbd>Enter</kbd> 선택 <kbd>Esc</kbd> {inspectionCloseLabel ? '모험으로 돌아가기' : '타이틀'}</span><span>{error ? '저장 상태를 확인하세요' : '선택할 때마다 자동 저장'}</span></footer>}

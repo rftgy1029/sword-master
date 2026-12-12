@@ -7,7 +7,6 @@ import { impactAges } from './playback.js';
 // 타격감 연출: 초승달 모양 베기 궤적, 별빛 번쩍임, 충격파 고리, 튀는 불꽃, 바닥 먼지, 카메라 흔들림.
 // 모두 가산 혼합(additive)이라 어두운 던전 위에서 빛처럼 보인다. 게임 상태는 바꾸지 않는다.
 
-const MELEE = ['strike', 'heavy', 'twin'];
 const SLOTS = 3; // 쌍월처럼 타격이 겹칠 때를 위한 연출 칸
 const additive = { transparent: true, depthWrite: false, depthTest: false, blending: THREE.AdditiveBlending, toneMapped: false };
 const clamp01 = value => Math.max(0, Math.min(1, value));
@@ -134,8 +133,9 @@ export default function ImpactEffects({ director, pose, quality, reduced }) {
       group.visible = live;
       if (!live) return;
       const hit = current.plan.hitInfo[hitIndex];
-      const power = hit.power * (hit.blocked ? .6 : 1);
-      color.set(hit.blocked ? 0x9aebdc : type === 'twin' && hitIndex === 1 ? CARD_MOTIONS.twin.accent : current.plan.color);
+      const parried = enemyHit && current.effect.parried && hitIndex === 0;
+      const power = hit.power * (hit.blocked && !parried ? .6 : 1);
+      color.set(parried ? 0xffd889 : hit.blocked ? 0x9aebdc : type === 'twin' && hitIndex === 1 ? CARD_MOTIONS.twin.accent : current.plan.color);
       shake = Math.max(shake, (1 - clamp01(age / 320)) ** 2 * power);
       const p = pose();
       const targetX = enemyHit ? p.heroX + .25 : p.enemyX - .3;
@@ -145,12 +145,12 @@ export default function ImpactEffects({ director, pose, quality, reduced }) {
       facing.position.set(0, height, 0);
       facing.quaternion.copy(camera.quaternion);
       const direction = enemyHit ? -1 : 1;
-      const melee = enemyHit ? ['claw', 'blade', 'slam', 'ram', 'dive'].includes(current.plan.style) : MELEE.includes(type);
+      const melee = enemyHit ? ['claw', 'blade', 'slam', 'ram', 'dive'].includes(current.plan.style) : current.plan.role === 'melee';
 
       // 1) 베기 궤적: 타격 순간부터 100ms 동안 위에서 아래로 그어지고, 곧 사라진다.
       const slash = facing.getObjectByName('slash');
       const swing = clamp01(age / 100), out = clamp01((age - 110) / 260);
-      slash.visible = melee && !hit.blocked;
+      slash.visible = melee && !hit.blocked && type !== 'pierce';
       if (slash.visible) {
         // 호의 한가운데가 타격 지점을 지나도록 호의 중심을 반대쪽으로 옮긴다. 위에서 아래로 그어진다.
         const mirrored = enemyHit || (type === 'twin' && hitIndex % 2 === 1);

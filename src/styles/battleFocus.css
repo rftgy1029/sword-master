@@ -415,6 +415,14 @@
   letter-spacing: 0;
 }
 
+.combat-hud.is-slim .battle-turn.is-enraged {
+  border-color: #d98059;
+  color: #ffc492;
+  background: linear-gradient(180deg, #512830, #271822);
+  white-space: nowrap;
+  letter-spacing: 0;
+}
+
 /* ---------- 장갑 체력바 + 방어 쉴드 + 카드 Hover 미리보기 ---------- */
 .combat-health-wrap {
   position: relative;
@@ -753,6 +761,191 @@
   font-size: calc(11px * var(--text-scale));
   box-shadow: 0 4px 14px #09060e99;
 }
+
+.battle-reaction-panel {
+  position: absolute;
+  z-index: 12;
+  top: 48%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  display: grid;
+  gap: 10px;
+  width: min(430px, calc(100% - 24px));
+  padding: clamp(10px, 2vw, 18px);
+  border: 2px solid #c99a65;
+  border-radius: 13px;
+  background: linear-gradient(160deg, #322335, #17121d 85%);
+  color: #fff1d7;
+  box-shadow: 0 8px 26px #07050bd9;
+}
+
+.reaction-heading { display: grid; gap: 3px; }
+.game-dialog .reaction-heading h3 { margin: 0; color: #ffe0a8; font-size: calc(17px * var(--text-scale)); }
+.reaction-heading > span, .reaction-hint { color: #e5d4e7; font-size: calc(11px * var(--text-scale)); line-height: 1.35; }
+.reaction-actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.reaction-actions button {
+  display: grid;
+  align-content: center;
+  gap: 3px;
+  min-width: 0;
+  min-height: 44px;
+  margin: 0;
+  padding: 5px 6px;
+  font-size: calc(11px * var(--text-scale));
+  line-height: 1.35;
+  word-break: keep-all;
+  touch-action: manipulation;
+}
+.reaction-actions button small { color: #e0d0e3; font-size: calc(10px * var(--text-scale)); }
+.reaction-actions button:focus-visible { outline: 2px solid #fff3b2; outline-offset: 2px; }
+.battle-parry-dock {
+  position: absolute;
+  z-index: 12;
+  bottom: clamp(14px, 3dvh, 28px);
+  left: 50%;
+  width: min(340px, calc(100% - 28px));
+  transform: translateX(-50%);
+}
+.battle-parry-controls {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
+  gap: 8px;
+}
+.battle-parry-controls button {
+  min-height: 46px;
+  min-width: 0;
+  margin: 0;
+  padding: 5px 9px;
+  touch-action: manipulation;
+}
+.battle-parry-controls button:focus-visible { outline: 2px solid #fff3b2; outline-offset: 2px; }
+.battle-parry-controls .parry-button {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 9px;
+  background: #3a303c;
+  border-color: #93798e;
+  color: #fff1df;
+}
+.battle-parry-controls .parry-button > span { color: inherit; }
+.battle-parry-controls .parry-button.is-ready {
+  background: #f5bd59;
+  border-color: #ffe6a0;
+  color: #321c0f;
+}
+.battle-parry-controls kbd {
+  padding: 2px 4px;
+  border: 1px solid currentColor;
+  border-radius: 4px;
+  font: inherit;
+  font-size: 10px;
+}
+
+.battle-parry-marker {
+  position: absolute;
+  z-index: 4;
+  top: 0;
+  left: 0;
+  display: grid;
+  justify-items: center;
+  gap: 4px;
+  transform: translate(0, 0);
+  color: #fbe2b5;
+  font-size: calc(12px * var(--text-scale));
+  font-weight: 700;
+  white-space: nowrap;
+  pointer-events: none;
+}
+.battle-parry-marker:not([data-anchored]) {
+  top: 38%;
+  left: 69%;
+  transform: translate(-50%, -50%);
+}
+.battle-parry-marker > span:last-child {
+  padding: 3px 7px;
+  border: 1px solid #8b6942;
+  border-radius: 5px;
+  background: #271b2370;
+  text-shadow: 0 1px 3px #140c10;
+}
+.parry-emblem {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border: 2px solid #b19058;
+  border-radius: 50%;
+  background: #281721db;
+}
+.parry-emblem > svg { width: 23px; height: 23px; }
+.battle-parry-marker.is-ready { color: #2d1b0e; }
+.battle-parry-marker.is-ready .parry-emblem {
+  border-color: #fff2bb;
+  background: #f5bd59;
+  box-shadow: 0 0 0 3px #f5bd5955, 0 0 12px #f5bd5988;
+}
+.battle-parry-marker.is-ready > span:last-child {
+  border-color: #fff2bb;
+  background: #ffe1a0;
+  text-shadow: none;
+}
+.battle-interrupt-fallback {
+  position: absolute;
+  z-index: 4;
+  top: 12%;
+  right: 12px;
+  max-width: 50%;
+  padding: 5px 8px;
+  border: 1px solid #b19058;
+  border-radius: 6px;
+  background: #291d27;
+  color: #fff1d7;
+  font-size: calc(11px * var(--text-scale));
+  pointer-events: none;
+}
+
+.battle-reaction-result {
+  position: absolute;
+  z-index: 7;
+  top: 8px;
+  left: 50%;
+  display: grid;
+  gap: 3px;
+  width: max-content;
+  max-width: calc(100% - 24px);
+  padding: 7px 11px;
+  transform: translateX(-50%);
+  border: 1px solid #d28e7d;
+  border-radius: 8px;
+  background: #3b2633;
+  color: #ffded5;
+  font-size: calc(11px * var(--text-scale));
+  line-height: 1.3;
+  text-align: center;
+  pointer-events: none;
+}
+.battle-reaction-result.is-positive { border-color: #85d4af; background: #203a35; color: #dbfff0; }
+.game-dialog .battle-controls.battle-dock.is-reaction-mode { opacity: .35; }
+.game-dialog .battle-dock .end-turn > span { white-space: nowrap; }
+
+.recall-options { display: grid; gap: 7px; max-height: min(34dvh, 236px); overflow: auto; padding: 3px; }
+.battle-recall-panel .recall-option {
+  display: grid;
+  grid-template-columns: 42px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  min-height: 46px;
+  padding: 5px 7px;
+  text-align: left;
+  line-height: 1.35;
+}
+.recall-option img { width: 42px; aspect-ratio: 4 / 3; object-fit: cover; border-radius: 4px; }
+.recall-option strong, .recall-option small { display: block; }
+.recall-option small { color: #e5d4e7; font-size: calc(10px * var(--text-scale)); }
+.recall-option .recall-cost { white-space: nowrap; }
+.battle-recall-panel .recall-skip { justify-self: end; min-height: 44px; }
 
 @keyframes toast-pop {
   from { opacity: 0; transform: translate(-50%, -8px) scale(0.94); }

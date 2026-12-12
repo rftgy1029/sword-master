@@ -42,7 +42,7 @@ for(const type of ['crawler','sentinel','ember','bat','slime','mushroom','scarab
   assert.equal(await controller(c=>c.__sword3d.inspect().active),false);
   console.log('enemy',type,'3 hit callbacks passed');
 }
-for(const type of ['strike','guard','heavy','twin','heal','empower','weaken','focus','flow','flare','nova','oath']){
+for(const type of Object.keys(CARD_MOTIONS)){
   await page.locator(`[data-card-type="${type}"]`).click();
   await controller(c=>c.__sword3d.advance(700));
   await page.waitForTimeout(90);
@@ -50,13 +50,13 @@ for(const type of ['strike','guard','heavy','twin','heal','empower','weaken','fo
   await controller(c=>c.__sword3d.advance(2500));
   await page.locator('#scene-status').filter({hasText:'연출 완료'}).waitFor();
   const hits=await page.locator('#hit-status').textContent();
-  const expected=type==='twin'?'enemy:0,enemy:1':['strike','heavy','flare','nova'].includes(type)?'enemy:0':'';
+  const expected=(ATTACK_HITS[type]??[]).map((_,i)=>`enemy:${i}`).join(',');
   assert.equal(hits,expected,type);
   console.log('card',type,'passed');
 }
 }
 await page.getByRole('checkbox',{name:'강화 카드'}).check();
-for(const type of ['strike','guard','heavy','twin','heal','empower','weaken','focus','flow','flare','nova','oath']){
+for(const type of Object.keys(CARD_MOTIONS)){
   const expected=await controller(c=>c.__sword3d.inspect().lastEffectId+1);
   await canvasSample(CARD_MOTIONS[type].hits?.[0] ?? CARD_MOTIONS[type].moment);
   await page.locator(`[data-card-type="${type}"]`).click();

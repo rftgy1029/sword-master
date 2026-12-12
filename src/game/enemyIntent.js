@@ -18,11 +18,11 @@ export function describeEnemyIntent(intent, { playerBlock = 0, playerHp = 0, act
     const blocked = total - hpLoss;
     const blockedAll = hpLoss === 0;
     const fatal = playerHp > 0 && hpLoss >= playerHp;
-    const title = `공격 ${intent.value}${hits > 1 ? ` × ${hits}` : ''}`;
+    const title = `${intent.interruptRemaining === undefined ? '공격' : '강타'} ${intent.value}${hits > 1 ? ` × ${hits}` : ''}`;
 
     const stance = blockedAll ? '방어됨' : fatal ? '치명' : '위협';
     const tone = blockedAll ? 'guarded' : fatal ? 'fatal' : 'threat';
-    const summary = blockedAll
+    const incoming = blockedAll
       ? '모두 막음 · 피해 0'
       : fatal
         ? `HP -${hpLoss} 치명`
@@ -30,6 +30,8 @@ export function describeEnemyIntent(intent, { playerBlock = 0, playerHp = 0, act
           ? `방어 후 HP -${hpLoss}`
           : `HP -${hpLoss} 예상`;
 
+    const interrupt = intent.interruptRemaining === undefined ? '' : `피해 ${intent.interruptRemaining} 더 주면 저지`;
+    const summary = interrupt ? `${incoming} · ${interrupt}` : incoming;
     const verdict = total === 0
       ? '약화 상태라 이번 공격 피해가 0입니다.'
       : blockedAll
@@ -54,14 +56,16 @@ export function describeEnemyIntent(intent, { playerBlock = 0, playerHp = 0, act
       title,
       summary,
       damage: { total, blocked, hpLoss, blockedAll, fatal },
-      tooltip: { title: `적 공격 · ${title}`, verdict, tip },
+      tooltip: { title: `적 공격 · ${title}`, verdict, tip: interrupt ? `${interrupt}할 수 있어요. ${tip}` : tip },
       ariaLabel: `${timing}: ${title}, ${stance}, ${summary}`,
     };
   }
 
   if (intent.kind === 'charge') {
     const title = '강타 준비';
-    const summary = `피해 0 · 다음 강타 ${intent.value}`;
+    const summary = intent.interruptTarget
+      ? `다음 강타 ${intent.value} · 피해 ${intent.interruptTarget}로 저지`
+      : `피해 0 · 다음 강타 ${intent.value}`;
     return {
       kind: intent.kind,
       icon: 'heavy',
@@ -74,9 +78,24 @@ export function describeEnemyIntent(intent, { playerBlock = 0, playerHp = 0, act
       tooltip: {
         title: `강타 준비 · 다음 기본 피해 ${intent.value}`,
         verdict: `이번 턴 피해 없음 · 다음 적 행동에 기본 피해 ${intent.value}의 강타가 옵니다.`,
-        tip: '내 방어는 턴이 끝나면 사라지므로, 이번 턴엔 방어 대신 공격·약화·집중을 준비하세요.',
+        tip: intent.interruptTarget
+          ? `다음 턴에 적 HP를 ${intent.interruptTarget} 이상 깎으면 강타를 저지할 수 있어요.`
+          : '내 방어는 턴이 끝나면 사라지므로, 이번 턴엔 방어 대신 공격·약화·집중을 준비하세요.',
       },
       ariaLabel: `${timing}: ${title}, 경고, ${summary}`,
+    };
+  }
+
+  if (intent.interrupted) {
+    return {
+      kind: 'wait', icon: 'guard', timing, stance: '안전', tone: 'guarded',
+      title: '강타 저지', summary: '이번 턴 공격 없음',
+      tooltip: {
+        title: '보스의 강타를 끊었어요',
+        verdict: '이번 턴에 보스가 공격하지 않습니다.',
+        tip: '남은 에너지로 공격이나 다음 턴을 준비하세요.',
+      },
+      ariaLabel: `${timing}: 강타 저지, 이번 턴 공격 없음`,
     };
   }
 

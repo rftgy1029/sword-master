@@ -96,6 +96,7 @@
 .living-map .map-selection { display: flex; flex-direction: column; gap: 12px; min-width: 0; min-height: 0; overflow: auto; padding: 2px 2px 6px; }
 .map-selection-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
 .game-dialog .map-selection-head h4 { margin: 0; color: var(--ivory, #f8eedd); font-size: calc(17px * var(--text-scale, 1)); }
+.game-dialog .map-upgrade-notice { display: grid; gap: 3px; padding: 7px 10px; line-height: 1.4; }
 .map-floor-chip { flex-shrink: 0; padding: 3px 10px; border: 2px solid var(--edge, #0e0913); border-radius: 8px; background: var(--plum-deep, #18121f); color: var(--sun, #ffb25e); font-size: 12px; }
 .map-route-options { display: grid; gap: 10px; }
 .living-map .map-route-option {

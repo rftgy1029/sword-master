@@ -214,6 +214,7 @@ test('all tiers complete a real adventure with draw/turn rules and reload every 
       } else if (r.phase === 'rest') advance({ type: 'REST' });
       else if (r.phase === 'forge') advance({ type: 'LEAVE_FORGE' });
       else if (b.feedback) advance({ type: 'ACK' });
+      else if (b.recall) advance({ type: 'RECOVER_CARD', effectId: b.effect.id, uid: b.discard.at(-1) });
       else if (b.pending) {
         const q = b.pending.question;
         advance({ type: 'ANSWER', id: q.id, answer: pickQuizAnswer(q) });

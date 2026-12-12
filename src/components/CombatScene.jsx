@@ -4,16 +4,18 @@ import { useGraphics } from './GraphicsContext.jsx';
 import { CombatPlayback, combatMotionMode } from '../game/three/playback.js';
 import { LOW_HEALTH } from '../game/three/cameraDirector.js';
 import SceneView from './SceneView.jsx';
+import GameIcon from './ui/GameIcon.jsx';
 
 export default function CombatScene({
   enemy, effect, playerDead = false, cue, motionPreference, onBusy, onReady, onError, onImpact, onController,
-  playerIndicators, enemyIndicators, playerUnderbar, enemyUnderbar, cameraView, studying = false, playerHealth = 1,
+  playerIndicators, enemyIndicators, playerUnderbar, enemyUnderbar, cameraView, studying = false, playerHealth = 1, parryPhase, parryCue,
 }) {
   const latest = useRef(null);
   latest.current = { onBusy, onImpact };
   const timers = useRef(new Set());
   const scene = useRef(null);
   const overlay = useRef(null);
+  const parryMarker = useRef(null);
   const overheads = useRef({});
   const underbars = useRef({});
   const bounds = useRef({ width: 0, height: 0, bottomSafe: 0, player: {}, enemy: {}, playerUnder: {}, enemyUnder: {} });
@@ -24,6 +26,17 @@ export default function CombatScene({
     const box = bounds.current;
     if (!points || !box.width || !box.height) return;
     const renderer = points.renderer;
+    const mark = parryMarker.current;
+    if (mark && points.enemy?.visible !== false && points.enemy) {
+      const head = points.enemy;
+      const x = Math.min(box.width - 49, Math.max(49, head.x * box.width + 42));
+      const y = Math.min(box.height - 34, Math.max(34, head.y * box.height + 32));
+      const transform = `translate3d(${x.toFixed(0)}px, ${y.toFixed(0)}px, 0) translate(-50%, -50%)`;
+      if (mark.style.transform !== transform) {
+        mark.style.transform = transform;
+        mark.dataset.anchored = 'true';
+      }
+    }
     const safeBottom = Math.max(0, Math.min(box.height * 0.48, box.bottomSafe || 0));
     for (const side of ['player', 'enemy']) {
       const point = points[side];
@@ -83,7 +96,7 @@ export default function CombatScene({
     [overlay.current, ...Object.values(overheads.current), ...Object.values(underbars.current)].filter(Boolean).forEach(node => observer.observe(node));
     measure();
     return () => observer.disconnect();
-  }, [positionIndicators, studying]);
+  }, [positionIndicators, studying, Boolean(parryPhase)]);
   const [results, setResults] = useState([]);
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState(false);
@@ -183,12 +196,16 @@ export default function CombatScene({
   const state = { enemy, playerDead };
   return <div ref={overlay} className={`combat-scene effect-${effect.kind}`} data-motion={mode}>
     <SceneView mode="battle" state={state} playback={playback} playbackBusy={busy} onAnchors={positionIndicators} cameraView={cameraView}
-      studying={studying} danger={!playerDead && playerHealth <= LOW_HEALTH}
+      studying={studying} parryPhase={parryPhase} parryCue={parryCue} danger={!playerDead && playerHealth <= LOW_HEALTH}
       callbacks={{ onReady }} motionPreference={motionPreference} onController={(controller) => {
         scene.current = controller;
         onController?.(controller);
       }}
       onFailure={fail} />
+    {parryPhase && <div ref={parryMarker} className={`battle-parry-marker is-${parryPhase}`} aria-hidden="true">
+      <span className="parry-emblem"><GameIcon name="strike" /></span>
+      <span>{parryPhase === 'ready' ? '지금!' : '패링 준비'}</span>
+    </div>}
     <div className={`combat-overheads${busy ? ' is-busy' : ''}`}>
       <div ref={node => { overheads.current.player = node; }} className="combat-overhead is-player">{playerIndicators}</div>
       <div ref={node => { overheads.current.enemy = node; }} className="combat-overhead is-enemy">{enemyIndicators}</div>

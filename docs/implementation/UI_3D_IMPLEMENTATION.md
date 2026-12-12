@@ -1,6 +1,6 @@
 # S’word Master — UI·3D 구현 기록
 
-작성일: 2026-11-12. v0.7.0에 [전체 UI·3D 계획](UI_3D_UPGRADE_PLAN.md)을 적용했다. 개발 환경의 브라우저 검증은 완료했으며, 실제 학교 컴퓨터·휴대폰의 성능 측정은 별도로 남아 있다.
+작성일: 2026-11-12. v0.7.0에 [전체 UI·3D 계획](../plans/UI_3D_UPGRADE_PLAN.md)을 적용했다. 개발 환경의 브라우저 검증은 완료했으며, 실제 학교 컴퓨터·휴대폰의 성능 측정은 별도로 남아 있다.
 
 ## 적용한 화면
 
@@ -122,8 +122,8 @@ BROWSER_MOTION=off npm run test:journey
 
 | 화면 | 캡처 |
 | --- | --- |
-| 배포 빌드 PC | [시작](screenshots/3d-title-production.png) · [전투](screenshots/3d-battle-production.png) |
-| 모바일 | [전투](screenshots/3d-battle-mobile-production.png) · [큰 글자 퀴즈](screenshots/3d-quiz-mobile-large.png) |
-| 모험·학습 | [지도](screenshots/3d-map.png) · [모바일 지도](screenshots/3d-map-mobile.png) · [승리](screenshots/3d-result.png) · [패배](screenshots/3d-defeat.png) · [단어장](screenshots/3d-vocabulary.png) · [복습](screenshots/3d-review.png) |
+| 배포 빌드 PC | [시작](../screenshots/3d-title-production.png) · [전투](../screenshots/3d-battle-production.png) |
+| 모바일 | [전투](../screenshots/3d-battle-mobile-production.png) · [큰 글자 퀴즈](../screenshots/3d-quiz-mobile-large.png) |
+| 모험·학습 | [지도](../screenshots/3d-map.png) · [모바일 지도](../screenshots/3d-map-mobile.png) · [승리](../screenshots/3d-result.png) · [패배](../screenshots/3d-defeat.png) · [단어장](../screenshots/3d-vocabulary.png) · [복습](../screenshots/3d-review.png) |
 
 학교 컴퓨터·실제 휴대폰에서의 GPU 성능, 터치 조작감과 학생 플레이테스트는 이 실행 환경에서 확인하지 않았다. 완성도를 더 높일 수 있는 후속 미술 작업은 모델의 세부 조형·텍스처와 동작 다듬기다.

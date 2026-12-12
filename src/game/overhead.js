@@ -29,6 +29,8 @@ export function overheadStatuses(battle, side) {
   if (state.strength > 0) list.push({ id: 'strength', icon: 'empower', label: '힘', value: state.strength, text: `+${state.strength}`, tone: 'power' });
   if (side === 'enemy' && state.weak > 0) list.push({ id: 'weak', icon: 'weaken', label: '약화', value: state.weak, text: `${state.weak}턴`, tone: 'harm' });
   if (side !== 'enemy' && state.focus > 0) list.push({ id: 'focus', icon: 'focus', label: '집중', value: state.focus, text: `+${state.focus}`, tone: 'focus' });
+  if (side !== 'enemy' && state.parry) list.push({ id: 'parry', value: state.parry });
+  if (side !== 'enemy' && state.tactics) list.push({ id: 'tactics', value: state.tactics });
   return list;
 }
 

@@ -11,7 +11,7 @@ import { ENEMY_HOME, heroPose, impulse } from './heroMotion.js';
 import { BATTLE_FOG, battleCameraPose } from './battleCamera.js';
 import BattleCamera from './BattleCamera.jsx';
 import { createKnightRig } from './knightRig.js';
-import { enemyAttackPose } from '../enemyAttackTimeline.js';
+import { enemyAttackLaunch, enemyAttackPlan, enemyAttackPose, PARRY_PREPARE_MS } from '../enemyAttackTimeline.js';
 import SkillEffects from './SkillEffects.jsx';
 import { setActorOutlines, setHitFlash, setOutlineScale, stylizeActor } from './toon.js';
 import CombatAtmosphere from './CombatAtmosphere.jsx';
@@ -353,7 +353,7 @@ function Motes({ count, still }) {
 const FIRST_PLAYBACK_STEP_MS = 16;
 const MAX_PLAYBACK_STEP_MS = 100;
 
-function BattleActors({ state, director, quality, reduced, onAnchors }) {
+function BattleActors({ state, director, quality, reduced, onAnchors, parryPhase, parryCue }) {
   const pose = useRef({});
   const sword = useRef(null);
   const ages = useRef([]);
@@ -364,6 +364,9 @@ function BattleActors({ state, director, quality, reduced, onAnchors }) {
   const footProjected = useRef(new THREE.Vector3());
   const anchors = useRef({ renderer: '3d', player: {}, enemy: {} });
   const lastActive = useRef(null);
+  const windupElapsed = useRef(0);
+  const windupPlan = useMemo(() => parryCue ? enemyAttackPlan(state.enemy.type, { impacts: [0] }, parryCue) : null,
+    [state.enemy.type, parryCue]);
   useFrame(({ clock }, delta) => {
     const active = director.active;
     if (!active) {
@@ -389,7 +392,12 @@ function BattleActors({ state, director, quality, reduced, onAnchors }) {
       knockback += impulse(hitAge, 45, 330) * plan.hitInfo[index].power;
     }
     const enemy = foe.current;
-    const attack = plan?.attack && !plan.calm ? enemyAttackPose(plan.attack, current.elapsed) : null;
+    let attack = plan?.attack && !plan.calm ? enemyAttackPose(plan.attack, current.elapsed) : null;
+    if (!current && windupPlan && parryPhase && !reduced) {
+      windupElapsed.current = Math.min(PARRY_PREPARE_MS, windupElapsed.current + Math.max(0, delta) * 1000);
+      const fraction = parryPhase === 'ready' ? 1 : windupElapsed.current / PARRY_PREPARE_MS;
+      attack = enemyAttackPose(windupPlan, enemyAttackLaunch(windupPlan) * fraction);
+    } else windupElapsed.current = 0;
     const dead = state.enemy.hp <= 0 && (!current || (plan.lethal &&
       (plan.hits.length ? current.delivered > plan.killIndex : current.momentDelivered)));
     const fall = dead && !plan?.calm ? Math.min(1, current ? Math.max(0, current.elapsed - plan.killAt) / 640 : 1) : Number(dead);
@@ -549,7 +557,7 @@ function RewardTreasureAura({ quality, reduced }) {
   </>;
 }
 
-export default function World({ mode='battle', sceneInstanceId=0, state, playback, quality, reduced=false, routeMap, routeFocus, routeViewFloor, routeDestination, onComplete, won=true, onSceneReady, heroAction='idle', onAnchors, cameraView, studying=false, danger=false }) {
+export default function World({ mode='battle', sceneInstanceId=0, state, playback, quality, reduced=false, routeMap, routeFocus, routeViewFloor, routeDestination, onComplete, won=true, onSceneReady, heroAction='idle', onAnchors, cameraView, studying=false, danger=false, parryPhase, parryCue }) {
   const variant=mode==='forge'||['ember','scarab','ravager','boss'].includes(state?.enemy.type)?'forge':['bat','wisp','watcher','mushroom'].includes(state?.enemy.type)?'library':'hall';
   const motesCount = quality.motes ?? quality.particles;
   const shadows = Boolean(quality?.shadows);
@@ -571,7 +579,8 @@ export default function World({ mode='battle', sceneInstanceId=0, state, playbac
         <Actor type="hero" position={[.9,0,.9]} rotation={-.38} procedural outlines={outlines} shadows={shadows} still />
         <WarmupVfx quality={quality} reduced={reduced} />
       </>
-        :mode==='battle'?<BattleActors key={`actors-${sceneInstanceId}`} state={state} director={playback} quality={quality} reduced={reduced} onAnchors={onAnchors} />
+        :mode==='battle'?<BattleActors key={`actors-${sceneInstanceId}`} state={state} director={playback} quality={quality} reduced={reduced}
+              onAnchors={onAnchors} parryPhase={parryPhase} parryCue={parryCue} />
           :mode==='entry'?<EntranceActor key={`entry-${sceneInstanceId}`} reduced={reduced} onComplete={onComplete} outlines={outlines} shadows={shadows} />
             :mode==='map'?null:mode==='title'?<Actor position={[.9,0,.9]} rotation={-.38} action={heroAction} still={reduced} outlines={outlines} shadows={shadows} />
               :<Actor position={[-1.3,0,0]} rotation={Math.PI/3} action={mode==='reward'?'victory':mode==='result'?won?'victory':'death':'idle'} still={reduced} outlines={outlines} shadows={shadows} />}

@@ -203,7 +203,7 @@ export default function ThreeStage({
   }, [quality.minDpr, quality.dpr]);
 
   const reduced = systemReduced || motionPreference !== 'normal';
-  const active = !parked && !warmupMode && (playbackBusy || mode === 'entry' || worldProps.heroAction === 'attack');
+  const active = !parked && !warmupMode && (playbackBusy || (!reduced && worldProps.parryPhase === 'preparing') || mode === 'entry' || worldProps.heroAction === 'attack');
   const targetFps = parked || warmupMode ? 0 : effectiveFrameRate(quality, { active, studying, reduced });
   const animate = !parked && !warmupMode && targetFps > 0;
   const bloom = !parked && !warmupMode && mode === 'battle' && quality.bloom && !reduced;

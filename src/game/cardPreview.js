@@ -1,6 +1,6 @@
 // @ts-check
-import { CARDS, cardDetails } from './catalog.js';
-import { intentFor } from './engine.js';
+import { CARDS, cardDetails, reactionDescription } from './catalog.js';
+import { intentFor, situationalCardBonuses } from './engine.js';
 import { describeEnemyIntent } from './enemyIntent.js';
 
 const relicLevel = (run, id) => run?.relics?.find((r) => r.id === id)?.level ?? 0;
@@ -22,9 +22,10 @@ export function previewCardPlay(run, card, overrides = {}) {
   const b = run?.battle;
   if (!b || !card) return null;
   const c = cardDetails(card);
-  const focus = c.focus ? 0 : b.focus;
+  const focus = c.focus || c.reaction === 'tactics' ? 0 : b.focus;
   const currentEnemyHp = overrides.enemyHp ?? b.enemy.hp;
   const currentPlayerHp = overrides.playerHp ?? run.hp;
+  const bonuses = situationalCardBonuses(run, c, currentPlayerHp);
   const currentBlock = overrides.playerBlock ?? b.block;
   let simEnemyBlock = b.enemy.block;
   let simEnemyHp = currentEnemyHp;
@@ -45,7 +46,7 @@ export function previewCardPlay(run, card, overrides = {}) {
       const hitRaw = c.damage + b.strength + focus + firstBonus + (i > 0 ? echoBonus : 0);
       rawDamage += hitRaw;
       hitDamages.push(hitRaw);
-      const absorbed = Math.min(simEnemyBlock, hitRaw);
+      const absorbed = c.ignoresBlock ? 0 : Math.min(simEnemyBlock, hitRaw);
       simEnemyBlock -= absorbed;
       const dealt = Math.min(simEnemyHp, hitRaw - absorbed);
       simEnemyHp -= dealt;
@@ -66,9 +67,9 @@ export function previewCardPlay(run, card, overrides = {}) {
     hpDamage += dealt;
   }
 
-  const blockGain = c.block ? c.block + focus : 0;
-  const healGain = c.heal ? Math.min(run.maxHp - currentPlayerHp, c.heal + focus) : 0;
-  const healTotal = c.heal ? c.heal + focus : 0;
+  const blockGain = c.block ? c.block + focus + bonuses.block : 0;
+  const healTotal = c.heal ? c.heal + focus + bonuses.heal : 0;
+  const healGain = c.heal ? Math.min(run.maxHp - currentPlayerHp, healTotal) : 0;
   const strengthGain = c.strength ? c.strength + focus : 0;
   const weakGain = c.weak ? c.weak + focus : 0;
   const focusGain = c.focus || 0;
@@ -89,7 +90,7 @@ export function previewCardPlay(run, card, overrides = {}) {
   });
 
   const nextEnemy = { ...b.enemy, weak: b.enemy.weak + weakGain };
-  const nextIntent = intentFor(nextEnemy);
+  const nextIntent = intentFor(nextEnemy, hpDamage);
   const nextIntentView = describeEnemyIntent(nextIntent, {
     playerBlock: playerBlockAfter,
     playerHp: playerHpAfter,
@@ -106,8 +107,8 @@ export function previewCardPlay(run, card, overrides = {}) {
 
   const boosted = {
     damage: Boolean(c.damage && (b.strength > 0 || focus > 0 || firstBonus > 0 || echoBonus > 0)),
-    block: Boolean(c.block && focus > 0),
-    heal: Boolean(c.heal && focus > 0),
+    block: Boolean(c.block && (focus > 0 || bonuses.block)),
+    heal: Boolean(c.heal && (focus > 0 || bonuses.heal)),
     strength: Boolean(c.strength && focus > 0),
     weak: Boolean(c.weak && focus > 0),
   };
@@ -147,6 +148,7 @@ export function previewCardPlay(run, card, overrides = {}) {
     nextIntentView,
     intentChanged,
     boosted,
+    situationalBonuses: bonuses,
     heroBadges,
   };
 }
@@ -198,6 +200,14 @@ export function liveCardEffects(run, card) {
   if (c.draw) {
     parts.push({ text: `${c.draw}장 뽑기`, boosted: false });
   }
+  if (c.ignoresBlock) parts.push({ text: '적 방어 무시', boosted: false });
+  if (c.multiBlock) parts.push({ text: preview?.situationalBonuses.block ? '연타 대비 적용' : `연타 예고 시 +${c.multiBlock}`, boosted: false });
+  if (c.crisisHeal) parts.push({ text: preview?.situationalBonuses.heal ? '위기 회복 적용' : `HP 절반 이하 +${c.crisisHeal}`, boosted: false });
+  if (c.recall) parts.push({ text: '버린 카드 1장 선택', boosted: false });
+  const reaction = c.reaction === 'parry'
+    ? (c.counterDamage ? `패링 성공 시 반격 ${c.counterDamage}` : '이번 턴 패링 준비')
+    : reactionDescription(card, c);
+  if (reaction) parts.push({ text: reaction, boosted: false });
   if (c.exhaust) {
     parts.push({ text: '소멸', boosted: false, muted: true });
   }

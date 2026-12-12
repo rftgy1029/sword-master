@@ -124,12 +124,14 @@ const chestHeight = (enemy) => clamp(enemy.height * .56, .42, 1.3);
 
 function strikeKeys(recipe, enemy) {
   const m = recipe.marks, hit = recipe.hits[0];
+  const feint = recipe.style === 'feint';
   const at = contactReach({ y: -.1, torsoPitch: 20, armSwing: 100, height: chestHeight(enemy) });
   const C = E - enemy.radius * .35 - at.reach; // 타격 때 몸이 설 자리
   return track([
     [0, 'linear'],
     // 준비: 몸을 낮추고 검을 오른쪽 어깨 뒤로 당긴다
-    [m.windup, 'out', { x: H - .14, y: -.15, yaw: 36, torso: [6, 30], armR: [-24, 34], armL: [58, 8], sword: [168, 34],
+    [m.windup, 'out', { x: H - .14, y: -.15, yaw: 36, torso: [6, 30], armR: feint ? [38, 14] : [-24, 34],
+      armL: [58, 8], sword: feint ? [110, 20] : [168, 34],
       footL: plant(H + .26), footR: plant(H - .32) }],
     // 박차기: 뒷발이 바닥을 밀고 앞발이 뜬다
     [m.windup + 36, 'in', { x: H + .3, y: -.08, torso: [24, 30], footL: air(.4, .13) }],
@@ -148,6 +150,25 @@ function strikeKeys(recipe, enemy) {
     // 백스텝: 적을 본 채 뒤로 뛴다
     [m.land - 20, 'out', { x: H + .12, y: 0, torso: [-4, 6], footL: air(.24, .16), footR: air(-.2, .1) }, { travel: 'linear', hop: .2 }],
     [m.land + 10, 'out', { x: H - .03, y: -.16, torso: [10, 6], footL: plant(H + .2), footR: plant(H - .18) }],
+    [recipe.duration, 'inOut', { ...STANCE }],
+  ]);
+}
+
+function pierceKeys(recipe, enemy) {
+  const { windup, plant: step, follow, guard } = recipe.marks;
+  const at = contactReach({ y: -.13, torsoPitch: 24, armSwing: 93, height: chestHeight(enemy) });
+  const contact = E - enemy.radius * .35 - at.reach;
+  return track([
+    [0, 'linear'],
+    [windup, 'out', { x: H - .1, y: -.19, yaw: 8, torso: [12, 8], armR: [17, 11], armL: [64, 20], sword: [22, -5],
+      footL: plant(H + .25), footR: plant(H - .30) }],
+    [step - 25, 'out', { x: contact - .24, y: -.05, torso: [17, 6], armR: [39, 13], sword: [13, -5],
+      footL: air(.36, .14), footR: air(-.36, .16) }, { travel: 'dash' }],
+    [step, 'out', { x: contact - .07, y: -.18, footL: plant(contact + .33), footR: plant(contact - .42) }],
+    [recipe.hits[0], 'in', { x: contact, y: -.13, torso: [24, 0], yaw: 4, armR: [93, 4], armL: [-12, 27], sword: [at.angle, -5] }],
+    [follow, 'out', { x: contact + .04, y: -.16, torso: [27, 2] }],
+    [guard, 'inOut', { x: contact - .08, y: -.17, torso: [10, 4], armR: [49, 18], sword: [58, 14] }],
+    [recipe.duration - 46, 'out', { x: H, y: -.06, footL: air(.2, .09), footR: air(-.18, .12) }, { travel: 'linear', hop: .11 }],
     [recipe.duration, 'inOut', { ...STANCE }],
   ]);
 }
@@ -271,6 +292,18 @@ function guardKeys(recipe) {
   ]);
 }
 
+function bulwarkKeys(recipe) {
+  return track([
+    [0, 'linear'],
+    [recipe.marks.brace, 'out3', { y: -.16, yaw: 21, torso: [11, 5], armR: [68, -22], armL: [72, -23],
+      sword: [84, 8], grip: 1, footL: plant(H + .27), footR: plant(H - .26) }],
+    [recipe.marks.gather, 'inOut', { y: -.22, head: [8], sword: [96, 5] }],
+    [recipe.moment, 'out3', { y: -.10, head: [-5], torso: [3, 5], sword: [90, 2] }],
+    [recipe.moment + 130, 'inOut', { y: -.10, head: [-2], grip: 0 }],
+    [recipe.duration, 'inOut', { ...STANCE }],
+  ]);
+}
+
 function healKeys(recipe) {
   const m = recipe.marks;
   return track([
@@ -331,6 +364,18 @@ function focusKeys(recipe) {
   ]);
 }
 
+function recallKeys(recipe) {
+  return track([
+    [0, 'linear'],
+    [recipe.marks.gather, 'out', { y: -.12, yaw: 14, torso: [15, 6], head: [12], armR: [31, 28], armL: [73, -3], sword: [8, 20],
+      footL: plant(H + .22), footR: plant(H - .23) }],
+    [recipe.moment - 100, 'inOut', { y: -.09, armL: [86, 8], torso: [12, -8] }],
+    [recipe.moment, 'out', { y: -.02, torso: [0, 5], head: [-5], armL: [126, 6], sword: [43, 20] }],
+    [recipe.moment + 145, 'inOut', { y: -.05, armL: [45, 18], armR: [39, 22] }],
+    [recipe.duration, 'inOut', { ...STANCE }],
+  ]);
+}
+
 function flowKeys(recipe) {
   const m = recipe.marks;
   return track([
@@ -373,7 +418,9 @@ function missKeys(duration) {
 }
 
 const BUILDERS = { strike: strikeKeys, heavy: heavyKeys, twin: twinKeys, flare: flareKeys, nova: novaKeys, guard: guardKeys,
-  heal: healKeys, empower: empowerKeys, weaken: weakenKeys, focus: focusKeys, flow: flowKeys, oath: oathKeys };
+  heal: healKeys, empower: empowerKeys, weaken: weakenKeys, focus: focusKeys, flow: flowKeys, oath: oathKeys,
+  riposte: strikeKeys, bulwark: bulwarkKeys, parry: guardKeys, tactics: focusKeys,
+  pierce: pierceKeys, brace: guardKeys, reprieve: healKeys, recall: recallKeys, counterParry: guardKeys };
 
 /** 승리 자세: 검을 높이 든다 */
 const VICTORY = Object.freeze({ ...STANCE, y: 0, yaw: 28, torsoPitch: -8, torsoYaw: 10, headPitch: -14,

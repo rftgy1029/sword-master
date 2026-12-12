@@ -4,14 +4,15 @@
 // vite build 결과(dist-single/ 또는 dist-single-admin/)의 JS·CSS를 index.html 안에 넣고,
 // 실행 중에 읽는 public/ 파일(3D 모델·효과 이미지·PDF 글꼴)은 data URL 표로 함께 넣는다.
 import { mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
-import { extname, join } from 'node:path';
+import { dirname, extname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const isAdmin = process.argv.includes('--admin');
 const root = fileURLToPath(new URL('..', import.meta.url));
 const dist = join(root, isAdmin ? 'dist-single-admin' : 'dist-single');
 const fileName = isAdmin ? 'sword-master-admin.html' : 'sword-master.html';
-const output = join(root, 'standalone', fileName);
+// Use a separate output directory for preview builds when the release HTML is under maintenance.
+const output = resolve(root, process.env.SWORD_MASTER_STANDALONE_DIR || 'standalone', fileName);
 const TYPES = { '.glb': 'model/gltf-binary', '.png': 'image/png', '.ttf': 'font/ttf', '.svg': 'image/svg+xml' };
 const dataUrl = (file) => `data:${TYPES[extname(file)] ?? 'application/octet-stream'};base64,${readFileSync(file).toString('base64')}`;
 
@@ -43,6 +44,6 @@ const leftovers = [...new Set([...html.matchAll(/["'(]\.\/(?:assets|models|effec
 if (leftovers.length) throw new Error(`HTML 밖의 파일을 아직 참조합니다: ${leftovers.slice(0, 5).join(', ')}`);
 if (readdirSync(join(dist, 'assets')).some((n) => n.endsWith('.js') && n !== path.slice(7))) throw new Error('분리된 JS 조각이 남아 있습니다.');
 
-mkdirSync(join(root, 'standalone'), { recursive: true });
+mkdirSync(dirname(output), { recursive: true });
 writeFileSync(output, html);
-console.log(`standalone/${fileName} · ${(Buffer.byteLength(html) / 1024 / 1024).toFixed(1)} MB · public 파일 ${Object.keys(assets).length}개 포함`);
+console.log(`${output} · ${(Buffer.byteLength(html) / 1024 / 1024).toFixed(1)} MB · public 파일 ${Object.keys(assets).length}개 포함`);

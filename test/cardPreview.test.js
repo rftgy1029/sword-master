@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { emptyProgress, gameReducer, reachableNodes } from '../src/game/engine.js';
-import { questionById } from '../src/game/quiz.js';
+import { pickQuizAnswer } from '../src/admin/adminEngine.js';
 import { cardRoleTone, liveCardEffects, previewCardPlay, summarizeCardEffect } from '../src/game/cardPreview.js';
 
 function startTestBattle(seed = 42) {
@@ -44,7 +44,7 @@ test('previewCardPlay matches real engine damage, block, heal, focus and relics'
   // Compare directly against real engine execution
   let next = gameReducer(progress, { type: 'SELECT_CARD', uid: twin.uid });
   const q = next.run.battle.pending.question;
-  const right = q.options.find((opt) => questionById(q.id).answers.includes(opt));
+  const right = pickQuizAnswer(q, next.wordbooks);
   next = gameReducer(next, { type: 'ANSWER', id: q.id, answer: right });
   assert.equal(next.run.battle.enemy.hp, preview.enemyHpAfter);
   assert.equal(next.run.battle.enemy.block, preview.enemyBlockAfter);

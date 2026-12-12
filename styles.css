@@ -332,6 +332,7 @@ html:has(.vocabulary-dialog[open]) { overflow: hidden; }
 .tier-count { margin-left: auto; font-size: 12px; font-variant-numeric: tabular-nums; color: #c1c9b9; }
 .tier-count small { margin-left: 2px; font-size: 9px; color: #8e9a84; }
 .tier-crest { width: 26px; height: 30px; flex-shrink: 0; shape-rendering: geometricPrecision; overflow: visible; }
+img.tier-crest { object-fit: contain; }
 .tier-bronze { --tier-color: #d49a6a; }
 .tier-silver { --tier-color: #c2d2dc; }
 .tier-gold { --tier-color: #ebc25d; }

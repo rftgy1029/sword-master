@@ -1,4 +1,4 @@
-import { CARDS, MONSTERS, NORMAL_MONSTERS, RELICS, cardDetails } from './catalog.js';
+import { CARDS, MONSTERS, NORMAL_MONSTERS, PARRY_ENERGY, RELICS, cardDetails, tacticsOptions } from './catalog.js';
 import { random, shuffle } from './random.js';
 import { buildDungeonMap, routeLinked } from './dungeonMap.js';
 import { acceptsAnswer, isCorrectAnswer, makeMatchingQuestion, makeQuestion, matchingSources, nextQuestion, questionById, wordHistoryKey } from './quiz.js';
@@ -11,7 +11,16 @@ export function emptyProgress() {
 const relicLevel = (run, id) => run.relics.find((r) => r.id === id)?.level ?? 0;
 const rng = (run) => () => random(run);
 const pick = (run, items) => items[Math.floor(random(run) * items.length)];
-const activeBattle = (run) => run?.phase === 'battle' && !run.battle.pending && !run.battle.feedback;
+const activeBattle = (run) => run?.phase === 'battle' && run.battle.enemy.hp > 0 &&
+  !run.battle.pending && !run.battle.feedback && !run.battle.recall && !run.battle.counterPending;
+// Each special format gets one draw out of twelve; the other draws use the base quiz.
+const SPECIAL_QUIZ_FORMATS = ['sentence', 'spelling', 'phrase'];
+export const CHALLENGE_RULES = Object.freeze({ extraHp: 20, rageInterval: 2, rageBonus: 4, maxRage: 12, bossInterruptDamage: 12 });
+
+export function enemyRage(enemy, step = enemy.step) {
+  const { rageInterval, rageBonus, maxRage } = CHALLENGE_RULES;
+  return enemy.challenge ? Math.min(maxRage, Math.floor(step / rageInterval) * rageBonus) : 0;
+}
 
 // 방 배치·갈림길 규칙은 dungeonMap.js가 정한다(같은 시드 → 같은 지도).
 export function generateMap(run) {
@@ -24,12 +33,14 @@ function addCard(run, type) {
   return card;
 }
 
-function createRun(tier, seed, quizScope) {
+function createRun(tier, seed, quizScope, challenge) {
   const run = { tier, rng: seed >>> 0, seed: seed >>> 0, phase: 'map', floor: -1, lane: 1, visited: [],
     hp: 72, maxHp: 72, gold: 35, deck: [], relics: [{ id: 'bastion', level: 1 }], nextCard: 0,
     battle: null, reward: null, service: null, result: null, fights: 0, answers: 0, correct: 0, encounterHistory: [],
-    quizScope, quizHistory: {} };
-  for (const type of ['strike', 'strike', 'strike', 'guard', 'guard', 'heavy', 'twin', 'heal', 'empower', 'weaken', 'focus', 'flow']) addCard(run, type);
+    quizScope, quizHistory: {}, ...(challenge && { challenge: true }) };
+  const starter = ['strike', challenge ? 'riposte' : 'strike', 'strike', 'guard', challenge ? 'bulwark' : 'parry',
+    'heavy', 'twin', 'heal', 'empower', challenge ? 'parry' : 'weaken', 'focus', challenge ? 'tactics' : 'flow'];
+  for (const type of starter) addCard(run, type);
   run.map = generateMap(run);
   return run;
 }
@@ -45,19 +56,56 @@ export function reachableNodes(run) {
   return here ? (run.map[run.floor + 1] ?? []).filter((node) => routeLinked(here, node)) : [];
 }
 
-export function intentFor(enemy) {
-  const base = MONSTERS[enemy.type].pattern[enemy.step % MONSTERS[enemy.type].pattern.length];
-  const value = base.kind === 'attack' ? Math.floor((base.value + enemy.strength) * (enemy.weak > 0 ? .75 : 1)) : base.value;
-  const labels = { attack: `공격 ${value}${base.hits ? ` × ${base.hits}회` : ''}`, block: `방어 ${value} 획득`, buff: `힘 +${value}`, charge: `강타 준비 · 다음 행동에 기본 피해 ${value}`, wait: '숨 고르기 · 이번 행동은 공격하지 않음' };
-  return { ...base, value, label: labels[base.kind] };
+export function bossInterruptRemaining(enemy, damage = 0) {
+  if (!enemy.challenge || enemy.type !== 'boss') return null;
+  const { pattern } = MONSTERS.boss;
+  const index = enemy.step % pattern.length;
+  const previous = pattern[(index + pattern.length - 1) % pattern.length];
+  if (pattern[index].kind !== 'attack' || previous.kind !== 'charge') return null;
+  return Math.max(0, CHALLENGE_RULES.bossInterruptDamage - (enemy.interruptDamage ?? 0) - damage);
 }
 
-export function enemyDamageImpacts(intent, block) {
-  return Array.from({ length: intent.hits ?? 1 }, () => {
+export function intentFor(enemy, damage = 0) {
+  const base = MONSTERS[enemy.type].pattern[enemy.step % MONSTERS[enemy.type].pattern.length];
+  const interruptRemaining = bossInterruptRemaining(enemy, damage);
+  if (interruptRemaining === 0) return { kind: 'wait', value: 0, interrupted: true, label: '강타 저지 · 공격하지 않음' };
+  if (base.kind === 'charge' && enemy.type === 'boss' && enemy.challenge) {
+    const value = base.value + enemyRage(enemy, enemy.step + 1);
+    return { ...base, value, label: `강타 준비 · 다음 턴 피해 ${CHALLENGE_RULES.bossInterruptDamage}로 저지`,
+      interruptTarget: CHALLENGE_RULES.bossInterruptDamage };
+  }
+  let value = base.value;
+  if (base.kind === 'attack') value = Math.floor((value + enemy.strength + enemyRage(enemy)) * (enemy.weak > 0 ? .75 : 1));
+  if (base.kind === 'charge') value += enemyRage(enemy, enemy.step + 1);
+  const labels = { attack: `공격 ${value}${base.hits ? ` × ${base.hits}회` : ''}`, block: `방어 ${value} 획득`, buff: `힘 +${value}`, charge: `강타 준비 · 다음 행동에 기본 피해 ${value}`, wait: '숨 고르기 · 이번 행동은 공격하지 않음' };
+  return { ...base, value, label: labels[base.kind], ...(interruptRemaining === null ? {} : { interruptRemaining }) };
+}
+
+export function situationalCardBonuses(run, card, hp = run.hp) {
+  const intent = card.multiBlock ? intentFor(run.battle.enemy) : null;
+  return {
+    block: intent?.kind === 'attack' && intent.hits > 1 ? card.multiBlock : 0,
+    heal: card.crisisHeal && hp * 2 <= run.maxHp ? card.crisisHeal : 0,
+  };
+}
+
+export function enemyDamageImpacts(intent, block, parried = false) {
+  return Array.from({ length: intent.hits ?? 1 }, (_, hit) => {
+    if (parried && hit === 0) return 0;
     const absorbed = Math.min(block, intent.value);
     block -= absorbed;
     return intent.value - absorbed;
   });
+}
+
+export function resolveTurnReaction(battle, intent, action) {
+  const attacking = intent.kind === 'attack';
+  const parry = battle.parry && attacking ? (action.parry === true ? 'success' : 'miss') : null;
+  const tactics = battle.tactics ? tacticsOptions(battle.tactics) : null;
+  const guard = tactics && attacking && action.tactics !== 'draw' ? tactics.block : 0;
+  const draw = tactics && !guard ? tactics.draw : 0;
+  const counterDamage = parry === 'success' ? battle.armedCounter ?? 0 : 0;
+  return { parry, guard, draw, counterDamage };
 }
 
 export function enemyAttackCue(enemy, intent = intentFor(enemy)) {
@@ -91,10 +139,12 @@ export function chooseEncounter(run, type) {
 function startBattle(run, type) {
   const monsterType = chooseEncounter(run, type);
   const monster = MONSTERS[monsterType];
-  const maxHp = monster.hp + (type === 'boss' ? 0 : run.floor * 2);
+  const baseHp = monster.hp + (type === 'boss' ? 0 : run.floor * 2);
+  const maxHp = run.challenge ? baseHp + Math.round(baseHp * CHALLENGE_RULES.extraHp / 100) : baseHp;
   run.phase = 'battle';
   if (type === 'boss' && relicLevel(run, 'hearth')) run.hp = Math.min(run.maxHp, run.hp + (relicLevel(run, 'hearth') === 1 ? 16 : 26));
-  run.battle = { enemy: { type: monsterType, hp: maxHp, maxHp, block: 0, strength: Math.floor(run.floor / 3), weak: 0, step: 0 },
+  run.battle = { enemy: { type: monsterType, hp: maxHp, maxHp, block: 0, strength: Math.floor(run.floor / 3), weak: 0, step: 0,
+    ...(run.challenge && { challenge: true }) },
     turn: 1, energy: 3, block: relicLevel(run, 'bastion') ? (relicLevel(run, 'bastion') === 1 ? 6 : 10) : 0,
     strength: 0, focus: 0, hand: [], draw: shuffle(run.deck.map((c) => c.uid), rng(run)), discard: [], exhaust: [],
     pending: null, feedback: null, used: [], streak: 0, firstAttack: true, springUsed: false,
@@ -102,54 +152,68 @@ function startBattle(run, type) {
   drawCards(run, 5);
 }
 
-function damageEnemy(run, amount) {
+function damageEnemy(run, amount, ignoresBlock = false) {
   const enemy = run.battle.enemy;
-  const absorbed = Math.min(enemy.block, amount);
+  const absorbed = ignoresBlock ? 0 : Math.min(enemy.block, amount);
   enemy.block -= absorbed;
   const dealt = Math.min(enemy.hp, amount - absorbed);
   enemy.hp -= dealt;
+  const remaining = bossInterruptRemaining(enemy);
+  if (dealt > 0 && remaining > 0) {
+    enemy.interruptDamage = (enemy.interruptDamage ?? 0) + Math.min(dealt, remaining);
+  }
   return dealt;
 }
 
 function applyCard(run, card) {
   const b = run.battle;
   const c = cardDetails(card);
-  const focus = c.focus ? 0 : b.focus;
-  if (!c.focus) b.focus = 0;
+  const bonuses = situationalCardBonuses(run, c);
+  const usesFocus = !c.focus && c.reaction !== 'tactics';
+  const focus = usesFocus ? b.focus : 0;
+  if (usesFocus) b.focus = 0;
   let damage = 0;
   const impacts = [];
   if (c.damage) {
     const first = b.firstAttack && relicLevel(run, 'whetstone') ? (relicLevel(run, 'whetstone') === 1 ? 4 : 7) : 0;
     for (let i = 0; i < (c.hits ?? 1); i++) {
       const echo = i > 0 && relicLevel(run, 'echo') ? (relicLevel(run, 'echo') === 1 ? 3 : 5) : 0;
-      const dealt = damageEnemy(run, c.damage + b.strength + focus + first + echo);
+      const dealt = damageEnemy(run, c.damage + b.strength + focus + first + echo, c.ignoresBlock);
       damage += dealt; impacts.push(dealt);
     }
     b.firstAttack = false;
   }
   // Applied values (focus included) for the floating number; the state changes below are the rule.
-  const block = c.block && c.block + focus;
+  const block = c.block && c.block + focus + bonuses.block;
   const strength = c.strength && c.strength + focus;
   const weak = c.weak && c.weak + focus;
   let healed = 0;
   if (c.block) b.block += block;
   if (c.heal) {
     const before = run.hp;
-    run.hp = Math.min(run.maxHp, run.hp + c.heal + focus);
+    run.hp = Math.min(run.maxHp, run.hp + c.heal + focus + bonuses.heal);
     healed = run.hp - before; // Like damage dealt: the HP actually gained, capped by max HP.
   }
   if (c.strength) b.strength += strength;
   if (c.weak) b.enemy.weak += weak;
   if (c.focus) b.focus += c.focus;
+  if (c.reaction) b[c.reaction] = Math.max(b[c.reaction] ?? 0, card.upgraded ? 2 : 1);
+  if (c.counterDamage) b.armedCounter = Math.max(b.armedCounter ?? 0, c.counterDamage);
   if (c.draw) drawCards(run, c.draw);
   if (!c.damage && !b.springUsed && relicLevel(run, 'spring')) {
     b.energy++;
     b.springUsed = true;
     if (relicLevel(run, 'spring') === 2) drawCards(run, 1);
   }
+  if (c.recall && b.discard.length && b.hand.length < 10) b.recall = true;
   b.effect = { id: b.effect.id + 1, kind: c.damage ? 'attack' : c.heal ? 'heal' : 'block', amount: damage || block || healed || strength || c.focus || weak,
     cardType: card.type, upgraded: card.upgraded, impacts };
-  return c.damage ? `피해 ${damage}` : c.block ? `방어 +${block}` : c.heal ? `HP 회복 ${healed}` : '효과 발동';
+  if (c.reaction === 'parry') return `방어 +${block} · ${c.counterDamage ? '반격 패링' : '패링'} 준비`;
+  if (c.reaction === 'tactics') return '전술 선택 준비';
+  if (c.recall) return b.recall ? `집중 +${c.focus} · 회수할 카드 선택` : `집중 +${c.focus}`;
+  if (c.damage) return `피해 ${damage}${c.ignoresBlock ? ' · 방어 무시' : ''}${weak ? ` · 약화 +${weak}턴` : ''}`;
+  if (c.block) return `방어 +${block}${c.focus ? ` · 집중 +${c.focus}` : ''}`;
+  return c.heal ? `HP 회복 ${healed}` : '효과 발동';
 }
 
 function recordAnswer(progress, question, correct) {
@@ -170,7 +234,7 @@ function recordAnswer(progress, question, correct) {
 }
 
 function cardOffers(run, learning) {
-  const available = Object.keys(CARDS).filter((id) => !CARDS[id].unlock || learning.unlocked.includes(id));
+  const available = Object.keys(CARDS).filter((id) => !CARDS[id].starterOnly && (!CARDS[id].unlock || learning.unlocked.includes(id)));
   const pool = [...available, ...available.filter((id) => CARDS[id].rarity === '일반')];
   return [...new Set(shuffle(pool, rng(run)))].slice(0, 3);
 }
@@ -220,7 +284,7 @@ function finishVictory(progress) {
 
 // A single pure reducer owns card consumption, quiz resolution, rewards and
 // learning records. UI double-clicks and stale actions cannot grant extra effects.
-export function gameReducer(current, action) {
+export function gameReducer(current, action, { practice = false } = {}) {
   // Imported books are append-only. Keep their question pools reusable between turns.
   const { wordbooks, ...mutableProgress } = current;
   if (action.type === 'START') {
@@ -228,7 +292,8 @@ export function gameReducer(current, action) {
     if ((!custom && !TIERS.some(({ id }) => id === action.tier)) || !Number.isInteger(action.seed)) return current;
     const next = structuredClone(mutableProgress);
     if (wordbooks) next.wordbooks = wordbooks;
-    next.run = createRun(action.tier, action.seed, custom ? undefined : 'cumulative');
+    next.run = createRun(action.tier, action.seed, custom ? undefined : action.scope === 'tier' ? 'tier' : 'cumulative',
+      !practice && action.challenge === true);
     next.learning.runs++;
     return next;
   }
@@ -319,15 +384,26 @@ export function gameReducer(current, action) {
       if (!card || !b.hand.includes(card.uid) || CARDS[card.type].cost > b.energy) return current;
       const ordinal = run.answers + 1;
       const room = currentRoute(run);
-      const challenge = b.used.length === 0 && (room.type === 'elite' || room.type === 'boss');
-      const fourth = ordinal % 4 === 0;
-      const formats = fourth ? (ordinal % 8 === 0 ? ['phrase', 'spelling'] : ['spelling', 'phrase']) : [];
-      const question = nextQuestion(run.tier, b.used, rng(run), books, formats, next.learning.entries, {
+      const nextRandom = rng(run);
+      let format;
+      if (!practice) {
+        if (!b.used.length && ['elite', 'boss'].includes(room.type)) {
+          format = 'typing';
+        } else if (room.type === 'elite') {
+          if (ordinal % 4 === 0) format = ordinal % 8 === 0 ? 'phrase' : 'spelling';
+        } else {
+          format = SPECIAL_QUIZ_FORMATS[Math.floor(nextRandom() * 12)];
+        }
+      }
+      const written = format === 'sentence' || format === 'typing' ? format : null;
+      const formats = format === 'phrase' ? ['phrase', 'spelling'] : format === 'spelling' ? ['spelling', 'phrase'] : [];
+      const question = nextQuestion(run.tier, b.used, nextRandom, books, formats, next.learning.entries, {
         scope: run.quizScope ?? 'cumulative',
         history: run.quizHistory,
         floor: run.floor,
-        review: fourth && !challenge,
-        challenge,
+        order: ordinal,
+        review: Boolean(format) && format !== 'typing',
+        written,
       });
       if (!question) return current; // No valid item: never consume a card for a broken question.
       const key = wordHistoryKey(questionById(question.id, books));
@@ -371,37 +447,76 @@ export function gameReducer(current, action) {
       if (run.battle.enemy.hp <= 0) finishVictory(next);
       break;
     }
+    case 'RECOVER_CARD': {
+      if (run?.phase !== 'battle') return current;
+      const b = run.battle;
+      if (!b.recall || b.pending || b.feedback || b.enemy.hp === 0 || b.effect.id !== action.effectId) return current;
+      if (action.uid !== null) {
+        const index = b.discard.indexOf(action.uid);
+        if (index < 0 || b.hand.length >= 10) return current;
+        const [uid] = b.discard.splice(index, 1);
+        b.hand.push(uid);
+        const card = run.deck.find((entry) => entry.uid === uid);
+        b.log = [`전술 회수 · ${CARDS[card.type].name}${card.upgraded ? '+' : ''} → 손패`, ...b.log].slice(0, 5);
+      }
+      delete b.recall;
+      break;
+    }
     case 'END_TURN': {
       if (!activeBattle(run)) return current;
       const b = run.battle;
+      if (action.turn !== undefined && action.turn !== b.turn) return current;
       const intent = intentFor(b.enemy);
+      const { parry, guard, draw, counterDamage } = resolveTurnReaction(b, intent, action);
+      delete b.parry;
+      delete b.tactics;
+      delete b.armedCounter;
       b.discard.push(...b.hand);
       b.hand = [];
       b.enemy.block = 0;
       if (intent.kind === 'attack') {
-        const impacts = enemyDamageImpacts(intent, b.block);
+        const parried = parry === 'success';
+        const impacts = enemyDamageImpacts(intent, b.block + guard, parried);
         const amount = impacts.reduce((total, hit) => total + hit, 0);
-        const absorbed = intent.value * impacts.length - amount;
+        const absorbed = intent.value * (impacts.length - Number(parried)) - amount;
         run.hp = Math.max(0, run.hp - amount);
-        b.log = [`${intent.label} · 방어 ${absorbed} · HP −${amount}`, ...b.log];
-        b.effect = { id: b.effect.id + 1, kind: 'hurt', amount, impacts };
+        const parryText = parried ? '패링 성공 · 첫 타격 무효 · ' : parry ? '패링 실패 · ' : '';
+        b.log = [`${parryText}${intent.label} · 방어 ${absorbed} · HP −${amount}`, ...b.log];
+        b.effect = { id: b.effect.id + 1, kind: 'hurt', amount, impacts, ...(parried && { parried: true }) };
+        if (counterDamage && run.hp > 0) b.counterPending = counterDamage;
       } else if (intent.kind === 'block') b.enemy.block = intent.value;
       else if (intent.kind === 'buff') b.enemy.strength += intent.value;
       if (intent.kind !== 'attack') {
         b.log = [`적 행동 · ${intent.label}`, ...b.log];
         b.effect = { id: b.effect.id + 1, kind: 'enemy', amount: 0, enemyAction: intent.kind };
       }
+      if (draw) b.log.unshift(`전술 전환 · 다음 턴 ${draw}장 더 뽑기`);
+      if (guard) b.log.unshift(`전술 전환 · 이번 턴 방어 +${guard}`);
       b.log = b.log.slice(0, 5);
+      delete b.enemy.interruptDamage;
       b.enemy.step++;
       b.enemy.weak = Math.max(0, b.enemy.weak - 1);
       if (run.hp === 0) finishRun(next, false);
       else {
         b.block = 0;
         b.turn++;
-        b.energy = 3;
+        b.energy = 3 + (parry === 'success' ? PARRY_ENERGY : 0);
         b.springUsed = false;
-        drawCards(run, 5);
+        drawCards(run, 5 + draw);
       }
+      break;
+    }
+    case 'RESOLVE_PARRY_COUNTER': {
+      if (run?.phase !== 'battle') return current;
+      const b = run.battle;
+      if (b.effect.id !== action.effectId || b.pending || b.feedback) return current;
+      if (b.effect.parryCounter && b.enemy.hp === 0) finishVictory(next);
+      else if (b.counterPending && b.effect.kind === 'hurt' && b.effect.parried && b.enemy.hp > 0) {
+        const amount = damageEnemy(run, b.counterPending);
+        delete b.counterPending;
+        b.effect = { id: b.effect.id + 1, kind: 'attack', cardType: 'riposte', amount, impacts: [amount], parryCounter: true };
+        b.log = [`패링 반격 · 피해 ${amount}`, ...b.log].slice(0, 5);
+      } else return current;
       break;
     }
     case 'TAKE_CARD': {

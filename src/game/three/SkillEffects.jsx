@@ -15,6 +15,10 @@ const UPGRADES = {
   strike: [0xffdf7d, 3], heavy: [0xff8b43, 6], twin: [0xc4a7ff, 4], flare: [0xbba0ff, 8],
   nova: [0xffc34d, 12], guard: [0x93eed1, 6], heal: [0xfcc7ec, 7], empower: [0xff9753, 5],
   weaken: [0xdab0ff, 6], focus: [0xa6e7ff, 8], flow: [0x8bf8ec, 5], oath: [0xffdc82, 10],
+  riposte: [0xd4b9ff, 5], bulwark: [0xa9edff, 8],
+  parry: [0xffdaa0, 4], tactics: [0x79e1cc, 8],
+  pierce: [0x98d2ff, 4], brace: [0xffcf86, 8], reprieve: [0xd8fc95, 7], recall: [0xdaa8ff, 6],
+  counterParry: [0xffd58d, 10],
 };
 
 function Orb({ color = 0xffffff }) {
@@ -76,12 +80,13 @@ export default function SkillEffects({ director, quality, sword }) {
     const shape = groups.current;
     for (const group of Object.values(shape)) group.visible = false;
 
-    if (type === 'guard' && plan.kind !== 'miss') {
+    if (['guard', 'bulwark', 'parry', 'brace', 'counterParry'].includes(type) && plan.kind !== 'miss') {
       const guard = shape.guard;
       guard.visible = true;
       guard.scale.setScalar(.6 + rise * .52);
       guard.children[0].rotation.y = elapsed * .0016;
       const shield = guard.children[1];
+      shield.material.color.setHex(type === 'counterParry' ? 0xffde91 : type === 'brace' ? 0xffc975 : 0x7ee9ce);
       shield.scale.set(1 + .1 * pulse, 1, .66);
       shield.material.opacity = pulse * .44;
       const plates = guard.children[2];
@@ -93,7 +98,7 @@ export default function SkillEffects({ director, quality, sword }) {
         plate.scale.setScalar(rise * Math.max(.01, tail));
         plate.material.opacity = pulse * .87;
       });
-    } else if (type === 'heal' && plan.kind !== 'miss') {
+    } else if (['heal', 'reprieve'].includes(type) && plan.kind !== 'miss') {
       const heal = shape.heal;
       heal.visible = true;
       heal.children[0].rotation.y = elapsed * -.002;
@@ -103,6 +108,7 @@ export default function SkillEffects({ director, quality, sword }) {
         petal.rotation.set(-Math.PI / 2, 0, -angle);
         petal.scale.set(.19 * rise, .41 * rise, 1);
         petal.material.opacity = .72 * tail;
+        petal.material.color.setHex(type === 'reprieve' ? (index % 2 ? 0xffd889 : 0xc1fa94) : (index % 2 ? 0xffc8e6 : 0x81ffd6));
       });
       heal.children[1].scale.set(.65 + pulse * .25, .54 + pulse, .65 + pulse * .25);
       heal.children[1].material.opacity = pulse * .24;
@@ -117,7 +123,7 @@ export default function SkillEffects({ director, quality, sword }) {
         flame.scale.set(.85 + strength, .24 + strength * 1.9, .85 + strength);
         flame.material.opacity = strength * .85;
       });
-    } else if (type === 'weaken' && plan.kind !== 'miss') {
+    } else if ((type === 'weaken' || (type === 'riposte' && !effect.parryCounter && impact >= 0)) && plan.kind !== 'miss') {
       const seal = shape.seal;
       seal.visible = true;
       seal.rotation.y = -elapsed * .004;
@@ -127,7 +133,8 @@ export default function SkillEffects({ director, quality, sword }) {
         link.position.y = .58 + Math.sin(index / 12 * TAU + elapsed * .006) * .24;
         link.scale.setScalar(Math.max(.001, pulse));
       });
-    } else if (type === 'focus' && plan.kind !== 'miss') {
+    }
+    if (['focus', 'bulwark', 'tactics'].includes(type) && plan.kind !== 'miss') {
       const focus = shape.focus;
       focus.visible = true;
       const atBlade = plan.side === 'hero' && sword.current;
@@ -138,7 +145,7 @@ export default function SkillEffects({ director, quality, sword }) {
       focus.scale.setScalar(.85 * (1 - approach) + .22 + .32 * pulse);
       focus.rotation.set(elapsed * .007, elapsed * .012, elapsed * -.004);
       focus.children[3].scale.setScalar(.16 + Math.exp(-after / 100) * approach * .48);
-    } else if (type === 'flow' && plan.kind !== 'miss') {
+    } else if (['flow', 'recall'].includes(type) && plan.kind !== 'miss') {
       const flow = shape.flow;
       flow.visible = true;
       flow.rotation.y = -elapsed * .012;
@@ -146,6 +153,7 @@ export default function SkillEffects({ director, quality, sword }) {
         ring.position.y = (.32 + index * .29) * (1 + approach * .65);
         ring.rotation.set(Math.PI / 2 + index * .17, .22, elapsed * .005 + index);
         ring.scale.setScalar(.64 + .28 * pulse);
+        ring.material.color.setHex(type === 'recall' ? 0xdab3ff : (index % 2 ? 0xc2fff0 : 0x60e4d8));
         ring.material.opacity = pulse * (.8 - index * .1);
       });
     } else if (type === 'oath' && plan.kind !== 'miss') {

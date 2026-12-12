@@ -225,6 +225,25 @@ test('playback preserves the exact results across a renderer handoff and emits c
   assert.deepEqual(busy, [[true, 12], [false, 12], [true, 13], [false, 13]]);
 });
 
+test('a prepared parry resumes at the lunge and still delivers each enemy hit once', () => {
+  const hits = [];
+  const playback = new CombatPlayback({ onImpact: (index, target, hit) => hits.push([index, target, hit.amount]) });
+  const effect = { id: 1, kind: 'hurt', amount: 5, impacts: [0, 2, 3], parried: true };
+  const context = { monsterType: 'hound', cue: { prepared: true, raw: 3 } };
+  playback.start(effect, context);
+  const [first] = playback.active.hits;
+  assert.equal(playback.active.elapsed, first - playback.active.plan.attack.lunge);
+  playback.advance(playback.active.plan.attack.lunge - 1);
+  assert.deepEqual(hits, []);
+  playback.advance(1);
+  assert.deepEqual(hits, [[0, 'player', 0]]);
+  playback.advance(4000);
+  playback.finish();
+  assert.deepEqual(hits, [[0, 'player', 0], [1, 'player', 2], [2, 'player', 3]]);
+  playback.start({ ...effect, id: 2 }, context, 'calm');
+  assert.equal(playback.active.elapsed, 0);
+});
+
 test('the first hit can finish an enemy before a second animation beat with zero damage', () => {
   const hits = [];
   const playback = new CombatPlayback({ onImpact: (_, __, hit) => hits.push(hit) });

@@ -30,4 +30,4 @@ Canvas 루프는 최대 약 24회/초로 그리도록 제한한다. 이는 구�
 - 브라우저 콘솔 오류·경고가 없었다.
 - 실제 학교 크롬북·터치패드 하드웨어·메모리·프레임률은 미측정이다. 움직임 줄이기와 탭 숨김 처리는 코드 확인이며, 이번 브라우저 검사에서 설정 변경 실측을 하지는 않았다.
 
-스크린샷: `screenshots/main-redesign-final.jpg`, `main-redesign-small.jpg`. 동작 비교: `main-redesign-a.jpg`, `main-redesign-b.jpg`.
+스크린샷: `../screenshots/main-redesign-final.jpg`, `../screenshots/main-redesign-small.jpg`. 동작 비교: `../screenshots/main-redesign-a.jpg`, `../screenshots/main-redesign-b.jpg`.

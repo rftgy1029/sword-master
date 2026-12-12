@@ -228,34 +228,51 @@ export function distractorsFor(template) {
 }
 
 export const wordHistoryKey = (source) => normalizeAnswer(source.word.term);
+const REVIEW_FLOOR_GAP = 3;
+const REVIEW_QUESTION_GAP = 6;
+const EARLY_REVIEW_QUESTION_GAP = 12;
 
-function adventureCandidates(pool, { history, floor, review }, entries) {
+function adventureCandidates(pool, { history, floor, order = Infinity, review }, entries) {
   const fresh = [];
   const due = [];
+  let fallback = [];
+  let fallbackFloor = -1;
+  let fallbackOrder = Infinity;
   let oldest = [];
   let oldestFloor = Infinity;
   let oldestOrder = Infinity;
   for (const source of pool) {
     const key = wordHistoryKey(source);
     const last = Object.hasOwn(history, key) ? history[key] : null;
-    if (!last) fresh.push(source);
-    else if (floor - last.floor >= 3) due.push(source);
-    else {
-      if (last.floor < oldestFloor || (last.floor === oldestFloor && last.order < oldestOrder)) {
-        oldestFloor = last.floor;
-        oldestOrder = last.order;
-        oldest = [];
-      }
-      if (last.floor === oldestFloor && last.order === oldestOrder) oldest.push(source);
+    if (!last) {
+      fresh.push(source);
+      continue;
     }
+    if (floor - last.floor >= REVIEW_FLOOR_GAP && order - last.order >= REVIEW_QUESTION_GAP) due.push(source);
+    // When all words are cooling down, prefer a recently visited floor if the word itself is well spaced.
+    // This lets the older floors' words become eligible sooner.
+    if (order - last.order >= EARLY_REVIEW_QUESTION_GAP && last.floor >= fallbackFloor) {
+      if (last.floor > fallbackFloor || last.order < fallbackOrder) {
+        fallbackFloor = last.floor;
+        fallbackOrder = last.order;
+        fallback = [];
+      }
+      if (last.order === fallbackOrder) fallback.push(source);
+    }
+    if (last.floor < oldestFloor || (last.floor === oldestFloor && last.order < oldestOrder)) {
+      oldestFloor = last.floor;
+      oldestOrder = last.order;
+      oldest = [];
+    }
+    if (last.floor === oldestFloor && last.order === oldestOrder) oldest.push(source);
   }
   if (review && due.length) {
     const weakWords = new Set(pool.filter((q) => entries[q.id]?.active).map(wordHistoryKey));
     const weak = due.filter((q) => weakWords.has(wordHistoryKey(q)));
-    return weak.length ? weak : due;
+    if (weak.length) return weak;
   }
   if (fresh.length) return fresh;
-  return due.length ? due : oldest;
+  return due.length ? due : fallback.length ? fallback : oldest;
 }
 
 export function nextQuestion(tier, used, nextRandom, wordbooks, formats = [], entries = {}, adventure) {
@@ -266,17 +283,22 @@ export function nextQuestion(tier, used, nextRandom, wordbooks, formats = [], en
   const recycled = available.length === 0;
   if (recycled) available = candidates;
   if (!available.length) return null;
-  if (adventure?.challenge) {
+  if (adventure?.written) {
     // A relation question can share the selected word with its meaning question.
     const keys = new Set(candidates.map(wordHistoryKey));
     const meanings = pool.filter((q) => q.type === 'meaning' && keys.has(wordHistoryKey(q)));
-    const examples = meanings.filter((q) => supportsFormat(q, 'sentence'));
-    if (examples.length) {
-      const template = examples[Math.floor(nextRandom() * examples.length)];
-      return makeConstructedQuestion(template, 'sentence', nextRandom);
+    const unusedMeanings = meanings.filter((q) => !usedIds.has(q.id));
+    const writtenPool = unusedMeanings.length ? unusedMeanings : meanings;
+    const writtenRecycled = !unusedMeanings.length;
+    if (adventure.written === 'sentence') {
+      const examples = writtenPool.filter((q) => supportsFormat(q, 'sentence'));
+      if (examples.length) {
+        const template = examples[Math.floor(nextRandom() * examples.length)];
+        return { ...makeConstructedQuestion(template, 'sentence', nextRandom), recycled: writtenRecycled };
+      }
     }
-    const template = meanings[Math.floor(nextRandom() * meanings.length)];
-    return { id: template.id, mode: 'typing', options: [], tier, scope: adventure.scope };
+    const template = writtenPool[Math.floor(nextRandom() * writtenPool.length)];
+    return { id: template.id, mode: 'typing', options: [], tier, scope: adventure.scope, recycled: writtenRecycled };
   }
   const usedWords = new Set(pool.filter((q) => usedIds.has(q.id)).map((q) => q.wordId));
   for (const mode of formats) {

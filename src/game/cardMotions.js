@@ -1,4 +1,4 @@
-// 카드 12종의 연출 설계. 색·길이·타격 시점·타격 정지·단계 표시를 한곳에 둔다.
+// 카드별 연출 설계. 색·길이·타격 시점·타격 정지·단계 표시를 한곳에 둔다.
 // 3D 장면(src/game/three), 간편 화면(src/game/combatScene.js), 효과음(src/game/audio)이 모두 이 표를 읽는다.
 //
 // 시간은 모두 ms이고 '연출 시간표' 기준이다. 타격 정지(hitStop)로 화면이 멈춘 시간은 포함하지 않으므로
@@ -53,6 +53,35 @@ export const CARD_MOTIONS = Object.freeze({
   oath: { style: 'oath', role: 'self', color: 0xffefbd, accent: 0xffc94d, core: 0xfffaf0,
     duration: 1350, moment: 900, marks: { crest: 400, descend: 780, hold: 1150 },
     camera: [['crest', 'kneel'], [640, 'kneel'], [960, 'crown'], ['hold', 'crown', .8]] },
+  riposte: { style: 'feint', role: 'melee', color: 0xd4b9ff, accent: 0x9d78eb, core: 0xf5eaff,
+    duration: 940, hits: [430], hitStop: [40], power: [.85],
+    marks: { windup: 170, plant: 365, follow: 500, guard: 610, leap: 650, land: 865 }, swings: [[363, 505, 0]],
+    camera: [['windup', 'lunge', .35], ['hit', 'contact', .75], ['guard', 'bind', .45]] },
+  bulwark: { style: 'ward', role: 'self', color: 0xa9edff, accent: 0x6ed8c9, core: 0xecfbff,
+    duration: 980, moment: 610, marks: { brace: 180, gather: 390 },
+    camera: [['brace', 'bulwark', .7], ['moment', 'still', .65]] },
+  parry: { style: 'parry-ready', role: 'self', color: 0xf8daa0, accent: 0xb7dfff, core: 0xfff6de,
+    duration: 800, moment: 480, marks: { brace: 145, join: 300 },
+    camera: [['brace', 'still', .45], ['moment', 'bulwark', .75]] },
+  tactics: { style: 'tactics-ready', role: 'self', color: 0xffd79e, accent: 0x79e1cc, core: 0xfff5d7,
+    duration: 860, moment: 535, marks: { still: 175 },
+    camera: [['still', 'still', .45], ['moment', 'still', .8]] },
+  pierce: { style: 'thrust', role: 'melee', color: 0xabdfff, accent: 0x5a97ea, core: 0xeefaff,
+    duration: 910, hits: [440], hitStop: [36], power: [.95],
+    marks: { windup: 150, plant: 365, follow: 515, guard: 650 }, swings: [[355, 475, 0]],
+    camera: [['windup', 'aim', .45], ['hit', 'contact', .8], ['guard', 'lunge', .35]] },
+  brace: { style: 'brace', role: 'self', color: 0xffcd8e, accent: 0xdeb054, core: 0xffedc5,
+    duration: 980, moment: 565, marks: { brace: 160, join: 400 },
+    camera: [['brace', 'kneel', .48], ['moment', 'bulwark', .8]] },
+  reprieve: { style: 'reprieve', role: 'self', color: 0xcff49f, accent: 0xf3cc70, core: 0xfff5c5,
+    duration: 1070, moment: 705, marks: { bloom: 230, gather: 470 },
+    camera: [['bloom', 'bloom', .65], ['gather', 'still', .4], ['moment', 'uplift', .75]] },
+  recall: { style: 'recall', role: 'self', color: 0xdab3ff, accent: 0xa880ea, core: 0xffedff,
+    duration: 940, moment: 545, marks: { gather: 190 },
+    camera: [['gather', 'whirl', .38], ['moment', 'still', .65]] },
+  counterParry: { style: 'counter-ready', role: 'self', color: 0xffda96, accent: 0xf19346, core: 0xfff4d2,
+    duration: 900, moment: 565, marks: { brace: 190, join: 380 },
+    camera: [['brace', 'coil', .45], ['moment', 'bulwark', .8]] },
 });
 
 /** 오답: 준비하던 힘이 흩어지는 짧은 연출 */

@@ -1,4 +1,5 @@
 export const SETTINGS_KEY = 'sword-master.settings.v1';
+export const PATCH_NOTES_DISMISSED_KEY = 'sword-master.patch-notes.dismissed';
 
 export const DEFAULT_SETTINGS = Object.freeze({
   textSize: 'normal',
@@ -56,6 +57,23 @@ export function saveSettings(settings, storage) {
       version: 1,
       settings: normalizeSettings(settings),
     }));
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export function hasDismissedPatchNotes(version) {
+  try {
+    return localStorage.getItem(PATCH_NOTES_DISMISSED_KEY) === version;
+  } catch {
+    return false;
+  }
+}
+
+export function dismissPatchNotes(version) {
+  try {
+    localStorage.setItem(PATCH_NOTES_DISMISSED_KEY, version);
     return true;
   } catch {
     return false;

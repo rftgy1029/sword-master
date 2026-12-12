@@ -5,6 +5,7 @@ import { chromium } from 'playwright';
 import { emptyProgress, gameReducer, intentFor, reachableNodes } from '../src/game/engine.js';
 import { pickQuizAnswer } from '../src/admin/adminEngine.js';
 import { answerBattleQuestion } from './quiz-browser-answers.mjs';
+import { skipPatchNotes } from './browser-fixtures.mjs';
 import { PROGRESS_KEY, validProgress } from '../src/game/storage.js';
 
 const BASE_URL = process.env.BROWSER_BASE_URL ?? 'http://127.0.0.1:8175/';
@@ -57,6 +58,7 @@ const read = (page) => page.evaluate((key) => JSON.parse(localStorage.getItem(ke
 
 async function openFixture(fixture, spec) {
   const context = await browser.newContext({ viewport: spec.viewport, hasTouch: spec.viewport.width <= 500 });
+  await skipPatchNotes(context);
   await context.addInitScript(({ progress, settings, key }) => {
     localStorage.setItem(key, JSON.stringify({ version: 1, progress }));
     localStorage.setItem('sword-master.settings.v1', JSON.stringify({ version: 1, settings }));

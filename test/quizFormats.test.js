@@ -10,6 +10,8 @@ import { validProgress } from '../src/game/storage.js';
 
 const meaning = (term) => QUESTION_BANK.find((row) => row.type === 'meaning' && row.word.term === term);
 const bookId = 'book-12345678-1234-4123-8123-123456789abc';
+const ROLL = { sentence: 987654312, spelling: 493827156, phrase: 123456789, choice: 890217842 };
+const withRoll = (format) => (p) => { p.run.rng = ROLL[format]; };
 
 function selectCard(tier, ordinal, room = 'battle', words, setup = () => {}) {
   const initial = emptyProgress();
@@ -31,29 +33,68 @@ function selectCard(tier, ordinal, room = 'battle', words, setup = () => {}) {
   return selected;
 }
 
-test('ordinary battles retain the every-fourth-card spelling and phrase formats', () => {
-  for (const ordinal of [1, 2, 3, 5, 6, 7]) {
-    assert.equal(selectCard('silver', ordinal).run.battle.pending.question.mode, undefined);
+test('ordinary encounters and later boss questions use the random mix of formats', () => {
+  const previouslyAsked = meaning('protect');
+  for (const room of ['battle', 'boss']) {
+    for (const ordinal of (room === 'boss' ? [4, 12, 13] : [1, 4, 12, 13])) {
+      for (const format of Object.keys(ROLL)) {
+        const p = selectCard('silver', ordinal, room, undefined, (state) => {
+          withRoll(format)(state);
+          if (ordinal > 1) {
+            state.run.battle.used = [previouslyAsked.id];
+            state.run.quizHistory = { protect: { floor: state.run.floor, order: ordinal - 1 } };
+          }
+        });
+        const { question } = p.run.battle.pending;
+        assert.equal(question.mode, format === 'choice' ? undefined : format, `${room} #${ordinal}: ${format}`);
+        if (ordinal > 1) assert.notEqual(question.id, previouslyAsked.id);
+      }
+    }
   }
-  assert.equal(selectCard('silver', 4).run.battle.pending.question.mode, 'spelling');
-  assert.equal(selectCard('silver', 8).run.battle.pending.question.mode, 'phrase');
-  assert.equal(selectCard('bronze', 8).run.battle.pending.question.mode, 'spelling');
-  const personal = selectCard(bookId, 8, 'battle', [{ term: 'look up', meaning: '찾아보다' }]);
-  assert.equal(personal.run.battle.pending.question.mode, 'phrase');
+});
+
+test('a boss always opens with a direct answer within the current word list', () => {
+  for (const format of Object.keys(ROLL)) {
+    const p = selectCard('master', 37, 'boss', undefined, (state) => {
+      state.run.quizScope = 'tier';
+      withRoll(format)(state);
+    });
+    const { question } = p.run.battle.pending;
+    assert.equal(question.mode, 'typing');
+    assert.deepEqual(question.options, []);
+    assert.equal(questionById(question.id).word.tier, 'master');
+    assert.ok(validProgress(JSON.parse(JSON.stringify(p))));
+  }
+  const personal = [{ term: 'look up', meaning: '찾아보다' }];
+  const p = selectCard(bookId, 5, 'boss', personal);
+  assert.equal(p.run.battle.pending.question.mode, 'typing');
+  assert.ok(isCorrectAnswer(p.run.battle.pending.question, 'look up', p.wordbooks));
+});
+
+test('drawn formats fall back without leaving the selected word list', () => {
+  assert.equal(selectCard('bronze', 3, 'battle', undefined, withRoll('phrase')).run.battle.pending.question.mode, 'spelling');
+  const personal = [{ term: 'look up', meaning: '찾아보다' }];
+  assert.equal(selectCard(bookId, 3, 'battle', personal, withRoll('spelling')).run.battle.pending.question.mode, 'phrase');
   assert.equal(supportsFormat(meaning('claim (주장)'), 'spelling'), false);
 });
 
-test('the first elite and boss question is typed even when it is not the fourth card', () => {
-  for (const room of ['elite', 'boss']) {
-    let p = selectCard('bronze', 1, room);
-    const { question } = p.run.battle.pending;
-    assert.equal(question.mode, 'sentence');
-    assert.equal(questionById(question.id).word.tier, 'bronze');
-    p = gameReducer(p, { type: 'ANSWER', id: question.id, answer: pickQuizAnswer(question, [], false) });
-    p = gameReducer(p, { type: 'ACK' });
-    p = gameReducer(p, { type: 'SELECT_CARD', uid: p.run.battle.hand[0] });
-    assert.equal(p.run.battle.pending.question.mode, undefined);
-  }
+test('the ordinary written question falls back to direct word input when there is no example', () => {
+  const p = selectCard(bookId, 12, 'battle', [{ term: 'look up', meaning: '찾아보다' }], (progress) => {
+    withRoll('sentence')(progress);
+    const question = selectCard(bookId, 1, 'battle', progress.wordbooks[0].words).run.battle.pending.question;
+    progress.run.battle.used = [question.id];
+    progress.run.quizHistory = { 'look up': { floor: progress.run.floor, order: 11 } };
+  });
+  const { question } = p.run.battle.pending;
+  assert.equal(question.mode, 'typing');
+  assert.equal(question.recycled, true);
+  assert.deepEqual(p.run.battle.used, [question.id]);
+  assert.equal(isCorrectAnswer(question, 'look up', p.wordbooks), true);
+});
+
+test('the elite still opens with direct word input', () => {
+  const p = selectCard('bronze', 1, 'elite', undefined, withRoll('sentence'));
+  assert.equal(p.run.battle.pending.question.mode, 'typing');
 });
 
 test('the direct-input fallback accepts equivalent terms in the current book after reload', () => {
@@ -74,7 +115,7 @@ test('the direct-input fallback accepts equivalent terms in the current book aft
   assert.ok(validProgress(next));
 });
 
-test('1st-floor words stay out for two floors and fourth-card review favors a weak word', () => {
+test('a weak word returns only after both the floor and question spacing when fresh words are available', () => {
   const setup = (p) => {
     p.run.quizHistory = { protect: { floor: 0, order: 1 }, complex: { floor: 0, order: 2 } };
     const synonym = QUESTION_BANK.find((q) => q.wordId === meaning('complex').wordId && q.type === 'synonym');
@@ -82,14 +123,24 @@ test('1st-floor words stay out for two floors and fourth-card review favors a we
     p.learning.attempts = 1;
   };
   for (const floor of [1, 2, 3]) {
-    const p = selectCard('bronze', 4, floor, undefined, setup);
+    const p = selectCard('bronze', 8, floor, undefined, (state) => { setup(state); withRoll('spelling')(state); });
     const key = wordHistoryKey(questionById(p.run.battle.pending.question.id));
     if (floor < 3) assert.ok(!['protect', 'complex'].includes(key));
     else assert.equal(key, 'complex');
-    assert.deepEqual(JSON.parse(JSON.stringify(p)).run.quizHistory[key], { floor, order: 4 });
+    assert.deepEqual(JSON.parse(JSON.stringify(p)).run.quizHistory[key], { floor, order: 8 });
   }
-  const p = selectCard('bronze', 5, 3, undefined, setup);
+  const tooRecent = selectCard('bronze', 7, 3, undefined, (state) => { setup(state); withRoll('spelling')(state); });
+  assert.notEqual(wordHistoryKey(questionById(tooRecent.run.battle.pending.question.id)), 'complex');
+  const p = selectCard('bronze', 4, 3, undefined, (state) => { setup(state); withRoll('choice')(state); });
   assert.ok(!['protect', 'complex'].includes(wordHistoryKey(questionById(p.run.battle.pending.question.id))));
+});
+
+test('a review draw prefers a fresh word over a spaced word with no active mistakes', () => {
+  const p = selectCard('bronze', 10, 3, undefined, (state) => {
+    state.run.quizHistory = { complex: { floor: 0, order: 1 } };
+    withRoll('spelling')(state);
+  });
+  assert.notEqual(wordHistoryKey(questionById(p.run.battle.pending.question.id)), 'complex');
 });
 
 test('the oldest word is reused when a tiny personal pool is exhausted', () => {
@@ -99,6 +150,27 @@ test('the oldest word is reused when a tiny personal pool is exhausted', () => {
     state.run.quizHistory = { 'look up': { floor: 0, order: 1 }, 'search for': { floor: 0, order: 2 } };
   });
   assert.equal(questionById(p.run.battle.pending.question.id, p.wordbooks).word.term, 'look up');
+});
+
+test('forced early review preserves older floors when a word has been out of play for eleven questions', () => {
+  const words = [
+    { term: 'look up', meaning: '찾아보다' },
+    { term: 'turn over', meaning: '뒤집다' },
+    { term: 'take on', meaning: '맡다' },
+  ];
+  const setup = (lastOrder) => (p) => {
+    p.run.quizHistory = {
+      'look up': { floor: 0, order: 1 },
+      'turn over': { floor: 1, order: 2 },
+      'take on': { floor: 2, order: lastOrder },
+    };
+  };
+  const roomTwo = selectCard(bookId, 16, 2, words, setup(4));
+  assert.equal(questionById(roomTwo.run.battle.pending.question.id, roomTwo.wordbooks).word.term, 'take on');
+  const tooRecent = selectCard(bookId, 16, 2, words, setup(5));
+  assert.equal(questionById(tooRecent.run.battle.pending.question.id, tooRecent.wordbooks).word.term, 'turn over');
+  const roomThree = selectCard(bookId, 17, 3, words, setup(16));
+  assert.equal(questionById(roomThree.run.battle.pending.question.id, roomThree.wordbooks).word.term, 'look up');
 });
 
 test('legacy pending questions seed history when resumed and answered', () => {
@@ -114,9 +186,10 @@ test('legacy pending questions seed history when resumed and answered', () => {
 });
 
 test('new battle prompts and feedback survive storage and resolve the card only once', () => {
-  for (const [tier, ordinal, room] of [['silver', 4, 'battle'], ['silver', 8, 'battle'], ['bronze', 4, 'boss']]) {
-    const p = JSON.parse(JSON.stringify(selectCard(tier, ordinal, room)));
+  for (const [tier, room, format] of [['silver', 'battle', 'spelling'], ['silver', 'battle', 'phrase'], ['bronze', 'boss', 'typing']]) {
+    const p = JSON.parse(JSON.stringify(selectCard(tier, 5, room, undefined, withRoll(format))));
     const q = p.run.battle.pending.question;
+    assert.equal(q.mode, format);
     const action = { type: 'ANSWER', id: q.id };
     assert.strictEqual(gameReducer(p, { ...action, answer: '' }), p);
     for (const correct of [true, false]) {

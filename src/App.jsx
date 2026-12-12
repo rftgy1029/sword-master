@@ -4,13 +4,14 @@ import TitleScene from './components/TitleScene.jsx';
 import AdventureDialog from './components/AdventureDialog.jsx';
 import ReviewDialog from './components/ReviewDialog.jsx';
 import SettingsDialog from './components/SettingsDialog.jsx';
+import PatchNotesDialog from './components/PatchNotesDialog.jsx';
 import VocabularyDialog from './components/VocabularyDialog.jsx';
 import { buildGameHomeUrl, isStandaloneVocabularyUrl, parseVocabularyUrlState } from './vocabularyUrl.js';
 import TutorialDialog from './components/TutorialDialog.jsx';
 import { shouldOpenTutorialForMenu } from './game/tutorial.js';
 import SurveyDialog from './components/SurveyDialog.jsx';
 import { SURVEY_FORM_URL, surveyUnlocked } from './survey.js';
-import { DEFAULT_SETTINGS, normalizeSettings, resolveInitialSettings, saveSettings } from './settings.js';
+import { DEFAULT_SETTINGS, hasDismissedPatchNotes, normalizeSettings, resolveInitialSettings, saveSettings } from './settings.js';
 import { listenForMenuNavigation } from './menuNavigation.js';
 import { gameReducer } from './game/engine.js';
 import { useProgress } from './game/useProgress.js';
@@ -32,10 +33,11 @@ const MENU = [
   { label: '단어장', description: '모아 둔 단어를 펼쳐 본다.' },
   { label: '오답 복습', description: '놓쳤던 단어가 다시 길을 막는다.' },
   { label: '설정', description: '모험의 채비를 고친다.' },
+  { label: '패치노트', description: '버전별로 달라진 점을 확인한다.' },
   { label: '설문 참여', description: '석문을 돌파한 이야기를 선생님께 들려준다.' },
 ];
 const CONTINUE = 1;
-const SURVEY = 5; // 학교 티어를 클리어한 기록이 있을 때만 보인다
+const SURVEY = 6; // 학교 티어를 클리어한 기록이 있을 때만 보인다
 const TYPED_SWING = 650; // 단어를 끝까지 치면 기사가 칼을 휘두른 뒤 메뉴가 열린다
 
 function PerfSuggestionBanner({ suggestion, onSwitch, onDismiss }) {
@@ -120,6 +122,7 @@ function GameApp({ settings, setSettings }) {
   const buttons = useRef([]);
   const menu = useRef(null);
   const opener = useRef(null);
+  const checkedPatchNotes = useRef(false);
   const tutorialOpener = useRef(null);
   const wasTutorialOpen = useRef(false);
   const [typed, setTyped] = useState('');
@@ -214,6 +217,15 @@ function GameApp({ settings, setSettings }) {
   useEffect(() => {
     if (!titleBlocked && openedMenu === null) buttons.current[0]?.focus({ preventScroll: true });
   }, []);
+
+  useEffect(() => {
+    if (checkedPatchNotes.current || titleBlocked || openedMenu !== null) return;
+    checkedPatchNotes.current = true;
+    if (hasDismissedPatchNotes(version)) return;
+
+    opener.current = buttons.current[selected];
+    setOpenedMenu('패치노트');
+  }, [titleBlocked, openedMenu, selected]);
 
   const wasStandalone = useRef(standaloneVocabulary);
   useEffect(() => {
@@ -419,6 +431,7 @@ function GameApp({ settings, setSettings }) {
           ) : openedMenu === '단어장' ? <VocabularyDialog wordbooks={progress.wordbooks ?? []} error={error}
             onSaveBook={(book) => dispatch({ type: 'ADD_WORDBOOK', book })} onClose={closeMenu} />
             : openedMenu === '오답 복습' ? <ReviewDialog progress={progress} dispatch={dispatch} error={error} onClose={closeMenu} />
+            : openedMenu === '패치노트' ? <PatchNotesDialog version={version} onClose={closeMenu} />
             : openedMenu === '설문 참여' ? <SurveyDialog progress={progress} formUrl={SURVEY_FORM_URL} onClose={closeMenu} />
               : ['새 모험', '이어하기'].includes(openedMenu) ? <AdventureDialog progress={progress} dispatch={dispatch} error={error} motionPreference={settings.backgroundMotion}
                 shortcutConfirm={settings.shortcutConfirm} newAdventure={openedMenu === '새 모험'} onTutorial={(event) => openTutorial(event?.currentTarget ?? null)} onClose={closeAdventure}

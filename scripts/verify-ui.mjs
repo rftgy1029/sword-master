@@ -9,6 +9,8 @@ import {emptyProgress,gameReducer,reachableNodes,intentFor} from '../src/game/en
 import {questionById} from '../src/game/quiz.js';
 import {pickQuizAnswer} from '../src/admin/adminEngine.js';
 import {CARDS,cardDetails} from '../src/game/catalog.js';
+import {skipPatchNotes} from './browser-fixtures.mjs';
+import {PATCH_NOTES_DISMISSED_KEY} from '../src/settings.js';
 
 function forgeFixture(){
   let p=gameReducer(emptyProgress(),{type:'START',tier:'bronze',seed:17});
@@ -104,6 +106,8 @@ function restFixture(){
 
 let fixture=gameReducer(emptyProgress(),{type:'START',tier:'bronze',seed:154});
 fixture=gameReducer(fixture,{type:'SELECT_NODE',id:reachableNodes(fixture.run)[0].id});
+// Exercise the multiple-choice layout with the claim prompt and two choice draws.
+fixture.run.rng=1682999214;
 fixture=gameReducer(fixture,{type:'SELECT_CARD',uid:fixture.run.battle.hand[0]});
 const browser=await chromium.launch({...(process.env.CHROMIUM_PATH?{executablePath:process.env.CHROMIUM_PATH}:{}),headless:true,args:['--no-sandbox','--disable-dev-shm-usage','--enable-unsafe-swiftshader']});
 const context=await browser.newContext({viewport:{width:360,height:740},hasTouch:true,isMobile:true});
@@ -117,6 +121,24 @@ const read=()=>page.evaluate(()=>JSON.parse(localStorage.getItem('sword-master.a
 const shot=name=>page.screenshot({path:`${artifactRoot}3d-${name}.png`});
 try{
   await page.goto(BASE_URL);
+  const patchNotes = page.locator('.patch-notes-dialog');
+  const dismissPatchNotes = patchNotes.getByRole('button', { name: '다음 버전까지 숨기기' });
+  await dismissPatchNotes.waitFor({timeout:25000});
+  await page.keyboard.press('Escape');
+  await patchNotes.waitFor({state:'detached'});
+  assert.equal(await page.evaluate(key => localStorage.getItem(key), PATCH_NOTES_DISMISSED_KEY), null);
+  await page.evaluate(key => localStorage.setItem(key, 'true'), PATCH_NOTES_DISMISSED_KEY);
+  await page.reload();
+  await dismissPatchNotes.click({timeout:25000});
+  await patchNotes.waitFor({state:'detached'});
+  await page.reload();
+  await page.getByRole('button',{name:'패치노트',exact:true}).click({timeout:25000});
+  await patchNotes.getByRole('button',{name:'패치노트 닫기'}).click();
+  await patchNotes.waitFor({state:'detached'});
+  await page.evaluate(key => localStorage.setItem(key, '0.0.0'), PATCH_NOTES_DISMISSED_KEY);
+  await page.reload();
+  await dismissPatchNotes.click({timeout:25000});
+  await patchNotes.waitFor({state:'detached'});
   assert.equal(await page.locator('.tutorial-dialog[open]').count(), 0, 'Title screen opens without blocking tutorial');
   await page.getByRole('button',{name:/^이어하기/}).click();
   await page.locator('.quiz-options button:not(:disabled)').nth(3).waitFor({timeout:20000});
@@ -222,6 +244,7 @@ try{
   for(const kind of ['tier','map','treasure','elite-reward','rest','forge']){
     const progress=kind==='forge'?forgeFixture():kind==='rest'?restFixture():kind==='treasure'?treasureMapFixture():kind==='elite-reward'?eliteRewardFixture():gameReducer(emptyProgress(),{type:'START',tier:'bronze',seed:42});
     const other=await browser.newContext({viewport:{width:1366,height:768}});
+    await skipPatchNotes(other);
     await other.addInitScript(p=>{
       localStorage.setItem('sword-master.adventure.v1',JSON.stringify({version:1,progress:p}));
       localStorage.setItem('sword-master.settings.v1',JSON.stringify({version:1,settings:{textSize:'normal',backgroundMotion:'off',selectionEffect:'static',renderer:'3d',graphicsQuality:'low'}}));
@@ -235,6 +258,15 @@ try{
       await skip.click();
       await view.locator('.tutorial-dialog[open]').waitFor({state:'detached'});
       await view.locator('.tier-selection .tier-choice').first().waitFor({timeout:10000});
+      const crests = await view.locator('.tier-choice .tier-crest-wrap').evaluateAll((wrappers) => Promise.all(wrappers.map(async (wrap) => {
+        const icon = wrap.querySelector('img');
+        if (icon) await icon.decode();
+        return { image: icon?.currentSrc, width: icon?.naturalWidth, border: getComputedStyle(wrap).borderTopWidth };
+      })));
+      assert.equal(crests.length, 5);
+      assert.ok(crests.every(({ image, width }) => image && width > 0), 'All five school tiers load image assets');
+      assert.equal(new Set(crests.map(({ image }) => image)).size, 5, 'Each tier has distinct artwork');
+      assert.ok(crests.every(({ border }) => border === '0px'), 'Tier art is shown without the round frame');
       const tierCheck=await view.evaluate(()=>{
         const scroll=document.querySelector('.tier-selection-scroll');
         const card=document.querySelector('.tier-choice').getBoundingClientRect();
@@ -422,6 +454,7 @@ try{
   assert.ok(defeat,'A first-turn enemy attack is available for the defeat fixture');
   defeat.run.hp=1;
   const last=await browser.newContext({viewport:{width:1366,height:768}});
+  await skipPatchNotes(last);
   await last.addInitScript(p=>{
     localStorage.setItem('sword-master.adventure.v1',JSON.stringify({version:1,progress:p}));
     localStorage.setItem('sword-master.settings.v1',JSON.stringify({version:1,settings:{textSize:'normal',backgroundMotion:'normal',selectionEffect:'static',renderer:'3d',graphicsQuality:'low'}}));
@@ -443,6 +476,7 @@ try{
   console.log('fatal enemy animation completes once -> defeat result -> title');
   const cleared=structuredClone(emptyProgress());cleared.learning.clears.bronze=1;
   const surveyContext=await browser.newContext({viewport:{width:360,height:740},hasTouch:true,isMobile:true});
+  await skipPatchNotes(surveyContext);
   await surveyContext.addInitScript(p=>{localStorage.setItem('sword-master.adventure.v1',JSON.stringify({version:1,progress:p}));},cleared);
   const survey=await surveyContext.newPage();survey.on('pageerror',e=>errors.push(e.message));
   await survey.goto(BASE_URL);

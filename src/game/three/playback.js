@@ -1,5 +1,5 @@
 import { CARD_MOTIONS, MISS_DURATION, UPGRADE_STOP } from '../cardMotions.js';
-import { enemyActionPlan, enemyAttackPlan } from '../enemyAttackTimeline.js';
+import { enemyActionPlan, enemyAttackLaunch, enemyAttackPlan } from '../enemyAttackTimeline.js';
 
 /** 처치하는 타격에 더하는 타격 정지(ms). 마무리 순간에만 길게 멈춘다. */
 export const KILL_STOP = 120;
@@ -39,7 +39,7 @@ export function presentationPlan(effect, context = {}, mode = 'full') {
   } else {
     const recipe = CARD_MOTIONS[effect.cardType];
     const base = { side: 'hero', kind: effect.kind, cardType: effect.cardType, recipe, upgraded,
-      role: recipe?.role ?? 'self', color: recipe?.color ?? 0xd6ddb1 };
+      role: recipe?.role ?? 'self', color: effect.parryCounter ? CARD_MOTIONS.counterParry.color : recipe?.color ?? 0xd6ddb1 };
     if (effect.kind === 'miss') plan = { ...base, style: 'miss', duration: MISS_DURATION, hits: [], stops: [], powers: [] };
     else if (effect.kind === 'attack' && recipe?.hits) {
       plan = { ...base, style: recipe.style, duration: recipe.duration, hits: [...recipe.hits],
@@ -108,9 +108,10 @@ export class CombatPlayback {
     this.finish();
     this.lastId = effect.id;
     const plan = presentationPlan(effect, context, mode);
+    const elapsed = mode === 'full' && plan.attack && context.cue?.prepared ? enemyAttackLaunch(plan.attack) : 0;
     this.active = { effect, plan, context, mode, enemy: effect.kind === 'hurt',
       // elapsed: 연출 시간표의 위치(타격 정지 동안 멈춘다). clock: 실제로 흐른 시간. prev: 직전 프레임의 elapsed.
-      elapsed: 0, prev: -1, clock: 0, stop: 0, stopIndex: -1, delivered: 0,
+      elapsed, prev: elapsed - 1, clock: 0, stop: 0, stopIndex: -1, delivered: 0,
       hits: plan.hits, impactAt: [], duration: plan.duration };
     this.onBusy(true, effect.id);
     this.onStart(this.active);

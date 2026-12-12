@@ -29,7 +29,7 @@
 
 ## 화면 기록
 
-- `screenshots/settings-v0.5-desktop.jpg`: 타이틀 위 설정 화면.
-- `screenshots/settings-v0.5-small.jpg`: 작은 화면의 큰 글자 설정. 검증용 페이지의 프레임을 포함한 캡처다.
+- `../screenshots/settings-v0.5-desktop.jpg`: 타이틀 위 설정 화면.
+- `../screenshots/settings-v0.5-small.jpg`: 작은 화면의 큰 글자 설정. 검증용 페이지의 프레임을 포함한 캡처다.
 
 기존 타이틀 구현 기록은 `main-screen-v0.4.md`에 보관한다. 이번 변경은 단어·전투·학습 기록 구현을 포함하지 않는다.

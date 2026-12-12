@@ -1,6 +1,6 @@
 # S’word Master 작업 지침
 
-이 파일은 저장소 전체에 적용하는 공통 작업 기준이다. 현재 패키지·타이틀 기준 버전은 **1.1.0**이며(3/4 사선 전투 카메라·로우폴리 3D 몬스터·전투 집중 UI/인라인 퀴즈 도크·첫 실행 3D 품질 선택 및 자산 프리로드·연습 전투 튜토리얼·단일 HTML 관리자판 포함), 기능별 요구사항과 구현 기록은 아래 문서를 참고하고 작업 범위와 충돌하는 과거 제안은 현재 사용자 요청과 실제 코드를 기준으로 판단한다.
+이 파일은 저장소 전체에 적용하는 공통 작업 기준이다. 현재 패키지·타이틀 기준 버전은 **1.2.0**이며(3/4 사선 전투 카메라·로우폴리 3D 몬스터·전투 집중 UI/인라인 퀴즈 도크·첫 실행 3D 품질 선택 및 자산 프리로드·연습 전투 튜토리얼·단일 HTML 관리자판 포함), 기능별 요구사항과 구현 기록은 아래 문서를 참고하고 작업 범위와 충돌하는 과거 제안은 현재 사용자 요청과 실제 코드를 기준으로 판단한다.
 
 ## 프로젝트 목적과 명칭
 
@@ -24,7 +24,7 @@
 | --- | --- |
 | `src/App.jsx`, `src/menuNavigation.js`, `src/titleWords.js`, `src/survey.js` | 타이틀, 메뉴, 키보드·단어 입력, 브론즈 돌파 설문 자격·링크 검증 |
 | `src/components/GraphicsQualityOverlay.jsx`, `src/components/AssetDownloadOverlay.jsx`, `src/game/assetPreload.js` | 최초 실행 3D 그래픽 품질 선택, 3D 무대·모델 14종·전투 이펙트 일괄 사전 로드 및 진행률 표시 |
-| `src/components/TutorialDialog.jsx`, `src/components/tutorial.css`, `src/game/tutorial.js` | `새 모험` 진입 및 `설정`·티어 화면에서 실행하는 격리된 연습 전투 튜토리얼(3단계: 카드 선택·퀴즈·턴 종료) |
+| `src/components/TutorialDialog.jsx`, `src/components/tutorial.css`, `src/game/tutorial.js` | `새 모험` 진입 및 `설정`·티어 화면에서 실행하는 격리된 연습 전투 튜토리얼(4단계: 카드 선택·단어 퀴즈·패링 준비·패링 실습) |
 | `src/components/AdventureDialog.jsx`, `src/components/BattleQuizDock.jsx`, `src/components/QuizPanel.jsx`, `src/components/DungeonEntrance.jsx` | 풀스크린 모험 흐름(티어·입장·전투·보상·휴식·대장간·결과), 전투 하단 인라인 퀴즈 도크(`BattleQuizDock`), 오답 복습 퀴즈 패널(`QuizPanel`) |
 | `src/components/RouteMap.jsx`, `src/components/routeMap.css`, `src/game/routeMap.js` | 평면 던전 경로 지도(방 상태·길 표시·숫자 키 선택) |
 | `src/components/CombatScene.jsx`, `src/components/CombatIndicators.jsx`, `src/components/StatusBadges.jsx`, `src/components/useHeldStatuses.js`, `src/game/enemyIntent.js`, `src/game/cardPreview.js`, `src/game/overhead.js`, `src/components/overhead.css` | 전투 장면·좌표 투영 연결, 지연 잔상 체력바·에너지 오브·카드 호버/포커스 예상 결과 미리보기, 캐릭터 머리 위 적 의도 유불리·지속 상태 배지·증가분(`+N`) 표시 |
@@ -119,11 +119,12 @@
 
 ## 관련 문서와 완료 보고
 
-- [README](README.md): v1.1.0 개요·실행·단일 HTML·Cloudflare Workers 배포 안내(최신 구현 세부 사항은 코드와 이 문서를 우선 확인한다).
-- [전장 개편 구현 기록](docs/combat-overhaul-implementation.md): 타임라인·이펙트·오디오·3/4 사선 전투 카메라·카드별 카메라·브라우저 검증 기록.
-- [전장 경험 개편 명세](docs/combat-overhaul.md): 전장 개편 요구사항 명세. 구현 상태는 구현 기록 및 코드와 대조해 확인한다.
-- [전투 가독성 개선 계획](docs/feedback-readability-plan.md): 선생님 피드백 반영 계획(입장·퀴즈·전투 HUD·머리 위 표시·사선 카메라 등 후속 구현 범위는 코드 기준으로 확인).
-- [UI·3D 구현 기록](docs/UI_3D_IMPLEMENTATION.md), [UI·3D 계획](docs/UI_3D_UPGRADE_PLAN.md): v0.7.0 3D·황혼 UI 구현과 검증 이력.
-- [단어 자료](docs/vocabulary.md): 학교 티어 1,000개 단어 자료와 변환 규칙.
-- [프로젝트 배경·초기 기획·모집문 원문](docs/project-background.md): 기존 지침의 원문 보관. 과거 인원·일정·30개 단어 검증안은 당시 기록이며 현재 구현 범위로 단정하지 않는다.
+- 계획, 구현 기록, 참고 자료와 이전 버전 문서는 [프로젝트 문서 목차](docs/README.md)에서 찾을 수 있다.
+- [README](README.md): v1.2.0 개요·실행·단일 HTML·Cloudflare Workers 배포 안내(최신 구현 세부 사항은 코드와 이 문서를 우선 확인한다).
+- [전장 개편 구현 기록](docs/implementation/combat-overhaul-implementation.md): 타임라인·이펙트·오디오·3/4 사선 전투 카메라·카드별 카메라·브라우저 검증 기록.
+- [전장 경험 개편 명세](docs/plans/combat-overhaul.md): 전장 개편 요구사항 명세. 구현 상태는 구현 기록 및 코드와 대조해 확인한다.
+- [전투 가독성 개선 계획](docs/plans/feedback-readability-plan.md): 선생님 피드백 반영 계획(입장·퀴즈·전투 HUD·머리 위 표시·사선 카메라 등 후속 구현 범위는 코드 기준으로 확인).
+- [UI·3D 구현 기록](docs/implementation/UI_3D_IMPLEMENTATION.md), [UI·3D 계획](docs/plans/UI_3D_UPGRADE_PLAN.md): v0.7.0 3D·황혼 UI 구현과 검증 이력.
+- [단어 자료](docs/reference/vocabulary.md): 학교 티어 1,000개 단어 자료와 변환 규칙.
+- [프로젝트 배경·초기 기획·모집문 원문](docs/reference/project-background.md): 기존 지침의 원문 보관. 과거 인원·일정·30개 단어 검증안은 당시 기록이며 현재 구현 범위로 단정하지 않는다.
 - 완료 보고에는 실제로 바뀐 내용, 수행한 검증과 결과, 관련 파일·결과물 위치, 남은 한계를 간결하게 적는다. 목표·제안·확인된 구현·미검증 항목을 구분한다.

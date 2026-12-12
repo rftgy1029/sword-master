@@ -1,6 +1,6 @@
 // @ts-check
 import { CARDS, MONSTERS, NODE_TYPES, RELICS } from './catalog.js';
-import { emptyProgress } from './engine.js';
+import { bossInterruptRemaining, CHALLENGE_RULES, emptyProgress } from './engine.js';
 import { routeLinked } from './dungeonMap.js';
 import { acceptsAnswer, distractorsFor, isCorrectAnswer, matchingSources, normalizeAnswer, questionById, questionPool, wordHistoryKey } from './quiz.js';
 import { CONSTRUCTED_MODES, validConstructedQuestion } from './quizFormats.js';
@@ -45,9 +45,17 @@ function validFeedback(f, question, books) {
 }
 function validBattle(b, run, books) {
   if (!object(b) || !object(b.enemy) || !MONSTERS[b.enemy.type] || !integer(b.turn) || b.turn < 1) return false;
+  if (b.enemy.challenge !== run.challenge) return false;
   if (!['energy', 'block', 'strength', 'focus', 'streak'].every((key) => integer(b[key]))) return false;
+  if ([b.parry, b.tactics].some((rank) => rank !== undefined && rank !== 1 && rank !== 2)) return false;
+  if (b.armedCounter !== undefined && (!b.parry || !integer(b.armedCounter) || b.armedCounter < 1)) return false;
+  if (b.counterPending !== undefined && (!integer(b.counterPending) || b.counterPending < 1 ||
+    b.pending || b.feedback || b.effect?.kind !== 'hurt' || b.effect.parried !== true)) return false;
   if (!['hp', 'maxHp', 'block', 'strength', 'weak', 'step'].every((key) => integer(b.enemy[key])) || b.enemy.maxHp < 1 || b.enemy.hp > b.enemy.maxHp) return false;
+  if (b.enemy.interruptDamage !== undefined && (!integer(b.enemy.interruptDamage, CHALLENGE_RULES.bossInterruptDamage) ||
+    b.enemy.interruptDamage === 0 || bossInterruptRemaining(b.enemy) === null)) return false;
   if (!['hand', 'draw', 'discard', 'exhaust'].every((key) => cardIds(b[key])) || b.hand.length > 10) return false;
+  if (b.recall !== undefined && (b.recall !== true || b.pending || !b.discard.length || b.hand.length >= 10 || b.effect?.cardType !== 'recall' || b.feedback?.correct === false)) return false;
   const all = [...b.hand, ...b.draw, ...b.discard, ...b.exhaust];
   const bookId = tier(run.tier) ? null : run.tier;
   if (b.pending) {
@@ -66,11 +74,14 @@ function validBattle(b, run, books) {
     (b.effect.impacts === undefined || (Array.isArray(b.effect.impacts) && b.effect.impacts.length <= 10 && b.effect.impacts.every((n) => integer(n)))) &&
     (b.effect.cardType === undefined || !!CARDS[b.effect.cardType]) &&
     (b.effect.upgraded === undefined || typeof b.effect.upgraded === 'boolean') &&
+    (b.effect.parried === undefined || (b.effect.kind === 'hurt' && b.effect.parried === true && b.effect.impacts?.[0] === 0)) &&
+    (b.effect.parryCounter === undefined || (b.effect.parryCounter === true && b.effect.kind === 'attack' && b.effect.cardType === 'riposte')) &&
     (b.effect.enemyAction === undefined || ['block', 'buff', 'charge', 'wait'].includes(b.effect.enemyAction));
 }
 function validRun(run, books) {
   if (run?.encounterHistory !== undefined && (!Array.isArray(run.encounterHistory) || run.encounterHistory.length > 32 || !run.encounterHistory.every((id) => !!MONSTERS[id]))) return false;
   if (!object(run) || (!tier(run.tier) && !books.some((book) => book.id === run.tier)) || !integer(run.rng, 4294967295) || !integer(run.seed, 4294967295)) return false;
+  if (run.challenge !== undefined && run.challenge !== true) return false;
   if (!['map', 'battle', 'reward', 'rest', 'forge', 'result'].includes(run.phase)) return false;
   if (!Number.isInteger(run.floor) || run.floor < -1 || run.floor > 7 || !integer(run.lane, 2)) return false;
   if (!['hp', 'maxHp', 'gold', 'nextCard', 'fights', 'answers', 'correct'].every((key) => integer(run[key])) || run.maxHp < 1 || run.hp > run.maxHp || run.correct > run.answers) return false;
@@ -175,7 +186,6 @@ export function loadProgress(storage, key = PROGRESS_KEY) {
     const saved = JSON.parse(raw);
     if (saved.version !== 1 || !validProgress(saved.progress)) throw new Error('invalid');
     const run = saved.progress.run;
-    if (run?.quizScope === 'tier' && run.phase !== 'result') run.quizScope = 'cumulative';
     const battle = run?.battle;
     if (battle && Object.hasOwn(battle, 'chant')) {
       if (battle.chant) battle.energy = Math.max(3, battle.energy);

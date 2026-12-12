@@ -11,6 +11,15 @@ export const CARD_ART = Object.freeze({
   flare: new URL('../../assets/cards/flare.webp', import.meta.url).href,
   nova: new URL('../../assets/cards/nova.webp', import.meta.url).href,
   oath: new URL('../../assets/cards/oath.webp', import.meta.url).href,
+  riposte: new URL('../../assets/cards/riposte.webp', import.meta.url).href,
+  bulwark: new URL('../../assets/cards/bulwark.webp', import.meta.url).href,
+  parry: new URL('../../assets/cards/parry.webp', import.meta.url).href,
+  tactics: new URL('../../assets/cards/tactics.webp', import.meta.url).href,
+  pierce: new URL('../../assets/cards/pierce.webp', import.meta.url).href,
+  brace: new URL('../../assets/cards/brace.webp', import.meta.url).href,
+  reprieve: new URL('../../assets/cards/reprieve.webp', import.meta.url).href,
+  recall: new URL('../../assets/cards/recall.webp', import.meta.url).href,
+  counterParry: new URL('../../assets/cards/counter-parry.webp', import.meta.url).href,
 });
 
 export function cardArtUrl(type) {

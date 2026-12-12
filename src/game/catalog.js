@@ -11,7 +11,28 @@ export const CARDS = {
   flare: { name: '잿빛 파동', kind: '공격', rarity: '희귀', cost: 2, damage: 16, draw: 2, icon: '✧' },
   nova: { name: '새벽의 낙인', kind: '공격', rarity: '전설', cost: 2, damage: 22, block: 12, icon: '✦' },
   oath: { name: '불멸의 서약', kind: '강화', rarity: '전설', cost: 1, strength: 3, block: 8, exhaust: true, unlock: true, icon: '♜' },
+  riposte: { name: '견제 베기', kind: '공격', rarity: '희귀', cost: 1, damage: 6, weak: 1, icon: '⚔' },
+  bulwark: { name: '철벽 집중', kind: '방어', rarity: '희귀', cost: 1, block: 7, focus: 2, icon: '◇' },
+  parry: { name: '찰나의 패링', kind: '방어', rarity: '일반', cost: 1, block: 3, reaction: 'parry', starterOnly: true, exhaust: true, icon: '⚔' },
+  tactics: { name: '전술 전환', kind: '집중', rarity: '희귀', cost: 0, reaction: 'tactics', exhaust: true, icon: '↔' },
+  pierce: { name: '관통 찌르기', kind: '공격', rarity: '희귀', cost: 1, damage: 7, ignoresBlock: true, icon: '➶' },
+  brace: { name: '연타 대비', kind: '방어', rarity: '일반', cost: 1, block: 6, multiBlock: 7, icon: '◇' },
+  reprieve: { name: '위기 회복', kind: '회복', rarity: '희귀', cost: 1, heal: 5, crisisHeal: 5, exhaust: true, icon: '✚' },
+  recall: { name: '전술 회수', kind: '집중', rarity: '희귀', cost: 1, focus: 1, recall: true, exhaust: true, icon: '↶' },
+  counterParry: { name: '반격의 칼날', kind: '방어', rarity: '희귀', cost: 1, block: 4, reaction: 'parry', counterDamage: 8, exhaust: true, icon: '⚔' },
 };
+
+export const PARRY_ENERGY = 1;
+export const tacticsOptions = (rank) => ({ block: rank === 2 ? 12 : 8, draw: rank === 2 ? 3 : 2 });
+
+export function reactionDescription(card, details) {
+  if (details.reaction === 'parry') return `이번 턴 패링 · 첫 타격 무효 · 다음 턴 에너지 +${PARRY_ENERGY}${details.counterDamage ? ` · 성공 시 반격 피해 ${details.counterDamage}` : ''}${card.upgraded ? ' · 판정 시간 증가' : ''}`;
+  if (details.reaction === 'tactics') {
+    const { block, draw } = tacticsOptions(card.upgraded ? 2 : 1);
+    return `방어 ${block} 또는 다음 턴 ${draw}장 더 뽑기`;
+  }
+  return '';
+}
 
 export function cardDetails(card) {
   const base = CARDS[card.type];
@@ -23,6 +44,7 @@ export function cardDetails(card) {
     strength: base.strength ? base.strength + bonus : 0,
     weak: base.weak ? base.weak + bonus : 0,
     focus: base.focus ? base.focus + bonus * 3 : 0,
+    counterDamage: base.counterDamage ? base.counterDamage + bonus * 4 : 0,
   };
 }
 
@@ -31,7 +53,9 @@ export function describeCard(card) {
   return [c.damage && `피해 ${c.damage}${c.hits ? ` × ${c.hits}` : ''}`, c.block && `방어 ${c.block}`,
     c.heal && `HP ${c.heal} 회복`, c.strength && `전투 동안 힘 +${c.strength}`,
     c.weak && `약화 ${c.weak}턴 (공격 −25%)`, c.focus && `다음 성공 카드 수치 +${c.focus}`,
-    c.draw && `${c.draw}장 뽑기`, c.exhaust && '소멸: 이번 전투에서 한 번'].filter(Boolean).join(' · ');
+    c.draw && `${c.draw}장 뽑기`, c.ignoresBlock && '적 방어 무시', c.multiBlock && `연타 예고 시 방어 +${c.multiBlock}`,
+    c.crisisHeal && `HP 절반 이하 회복 +${c.crisisHeal}`, c.recall && '버린 카드 1장을 골라 손패로',
+    reactionDescription(card, c), c.exhaust && '소멸: 이번 전투에서 한 번'].filter(Boolean).join(' · ');
 }
 
 export const RELICS = {

@@ -22,12 +22,24 @@ test('new players can start all five tiers with their cumulative school word poo
     assert.equal(persistProgress(started, raw, storage).ok, true);
     assert.equal(loadProgress(storage).progress.run.quizScope, 'cumulative');
   }
-  const cumulative = gameReducer(p, { type: 'START', tier: 'silver', scope: 'tier', seed: 1 });
-  assert.equal(cumulative.run.quizScope, 'cumulative');
-  cumulative.run.quizScope = 'tier';
-  persistProgress(cumulative, raw, storage);
-  assert.equal(loadProgress(storage).progress.run.quizScope, 'cumulative');
   assert.equal(new Set(questionPool('silver').map((q) => q.wordId)).size, 290);
+});
+
+test('a focused school run keeps its question scope through save and resume', () => {
+  let raw = null;
+  const storage = { getItem: () => raw, setItem: (_, value) => { raw = value; } };
+  const started = gameReducer(emptyProgress(), { type: 'START', tier: 'silver', scope: 'tier', seed: 9 });
+  assert.equal(started.run.quizScope, 'tier');
+  assert.equal(persistProgress(started, raw, storage).ok, true);
+  const resumed = loadProgress(storage).progress;
+  assert.equal(resumed.run.quizScope, 'tier');
+  const battle = gameReducer(resumed, { type: 'SELECT_NODE', id: reachableNodes(resumed.run)[0].id });
+  for (let seed = 1; seed <= 20; seed++) {
+    battle.run.rng = seed * 9876543;
+    const selected = gameReducer(battle, { type: 'SELECT_CARD', uid: battle.run.battle.hand[0] });
+    assert.equal(questionById(selected.run.battle.pending.question.id).word.tier, 'silver');
+    assert.equal(validProgress(selected), true);
+  }
 });
 
 test('a legacy higher-tier adventure resumes with its cumulative question pool', () => {

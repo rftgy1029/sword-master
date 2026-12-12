@@ -171,7 +171,7 @@ export function createAdminReducer(getCheats) {
 
     if (action.type === 'ADMIN_DRAW_CARDS') {
       const run = current.run;
-      if (run?.phase !== 'battle' || !run.battle || run.battle.pending || run.battle.feedback) return current;
+      if (run?.phase !== 'battle' || !run.battle || run.battle.pending || run.battle.feedback || run.battle.recall) return current;
       const count = clampInt(action.count ?? 1, 1, 10, 1);
       const next = cloneProgress(current);
       const b = next.run.battle;

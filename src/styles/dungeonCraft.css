@@ -773,26 +773,12 @@
   place-items: center;
   width: 82px;
   height: 82px;
-  border-radius: 50%;
-  border: 1.5px solid color-mix(in srgb, var(--tier-color, #d6a25c) 44%, #473852);
-  background:
-    radial-gradient(circle at 50% 38%, color-mix(in srgb, var(--tier-color, #d6a25c) 24%, #2d2238), #16101f 80%);
-  box-shadow: inset 0 1px #ffffff22, inset 0 -4px 10px #00000055, 0 5px 14px #00000066;
-  transition: border-color 150ms ease, box-shadow 150ms ease, transform 150ms ease;
 }
 
 .tier-selection .tier-choice .tier-crest {
-  width: 58px;
-  height: 65px;
+  width: 100%;
+  height: 100%;
   filter: drop-shadow(0 3px 6px #0000007a);
-}
-
-.tier-selection .tier-choice[aria-pressed="true"] .tier-crest-wrap {
-  border-color: color-mix(in srgb, var(--tier-color, #f0be64) 80%, #fff4cc);
-  box-shadow:
-    inset 0 1px #fff8dc38,
-    0 0 18px color-mix(in srgb, var(--tier-color, #f0be64) 38%, transparent),
-    0 6px 14px #00000077;
 }
 
 .tier-card-title {
@@ -935,6 +921,56 @@
   min-height: 52px;
   font-size: calc(16px * var(--text-scale));
 }
+
+.tier-scope {
+  min-width: 0;
+  margin: 0 0 10px;
+  padding: 0;
+  border: 0;
+}
+.tier-scope > legend {
+  padding: 0 0 6px;
+  color: #f6ecd9;
+  font-size: calc(13px * var(--text-scale));
+  font-weight: 700;
+}
+.tier-scope-options {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+.tier-scope-option {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 7px clamp(6px, 1.5vw, 14px);
+  border: 1px solid #71617b;
+  border-radius: 8px;
+  background: #211829;
+  color: #f6ecd9;
+  cursor: pointer;
+}
+.tier-scope-option:has(input:checked) {
+  border-color: #eab56f;
+  background: #392a2d;
+}
+.tier-scope-option:has(input:focus-visible) {
+  outline: 2px solid #ffd08d;
+  outline-offset: 2px;
+}
+.tier-scope-option input {
+  flex: none;
+  margin: 0;
+  accent-color: #eab56f;
+}
+.tier-scope-copy { display: grid; gap: 2px; min-width: 0; line-height: 1.35; }
+.tier-scope-copy strong { font-size: calc(12px * var(--text-scale)); word-break: keep-all; }
+.tier-scope-count { white-space: nowrap; }
+.tier-scope-copy small, .tier-scope-note { color: #d4c5dc; font-size: calc(11px * var(--text-scale)); }
+.tier-scope-note { display: block; margin-top: 5px; }
+.tier-challenge { margin-bottom: 10px; padding-block: 6px; }
+.tier-entry-row.has-quiz-scope { justify-content: flex-end; }
 
 /* ==========================================================================
    4. 한눈에 보는 휴식(돌불 쉼터)·대장간(불씨 대장간)·도전 결과·보관함 단일 뷰
@@ -1595,10 +1631,7 @@
     width: 36px;
     height: 36px;
   }
-  .tier-selection .tier-choice .tier-crest {
-    width: 26px;
-    height: 29px;
-  }
+
   .tier-card-title {
     align-items: flex-start;
   }
@@ -1642,6 +1675,14 @@
 }
 
 @media (max-width: 380px) {
+  .tier-selection .tier-choice {
+    grid-template-columns: 30px minmax(0, 1fr) auto auto;
+    gap: 5px;
+    padding-inline: 7px;
+  }
+  .tier-selection .tier-crest-wrap { width: 30px; height: 32px; }
+  .tier-selection .tier-word-count { padding-inline: 4px; }
+  .tier-selection .tier-card-title strong { font-size: calc(12px * var(--text-scale)); word-break: keep-all; }
   .game-dialog .reward-screen.has-cards .reward-cards .game-card,
   .game-dialog .reward-screen.has-cards.has-relic .reward-cards .game-card,
   .game-dialog .forge-shop-cards .game-card {
@@ -1678,24 +1719,19 @@
     width: 68px;
     height: 68px;
   }
-  .tier-selection .tier-choice .tier-crest {
-    width: 48px;
-    height: 54px;
-  }
+
   .tier-brief-strip {
     padding: 10px 14px;
   }
 }
 
 .app:is([data-background-motion="off"], [data-background-motion="reduced"]) .tier-selection .tier-choice,
-.app:is([data-background-motion="off"], [data-background-motion="reduced"]) .tier-crest-wrap,
 .app:is([data-background-motion="off"], [data-background-motion="reduced"]) .game-dialog .game-card {
   transition: none !important;
 }
 
 @media (prefers-reduced-motion: reduce) {
   .tier-selection .tier-choice,
-  .tier-crest-wrap,
   .game-dialog .game-card {
     transition: none !important;
   }

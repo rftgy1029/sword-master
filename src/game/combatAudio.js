@@ -4,6 +4,10 @@ const NOTES = {
   strike: [330, 140], heavy: [125, 49], twin: [466, 196], flare: [560, 190], nova: [210, 48],
   guard: [264, 330, 396], heal: [392, 523, 659], empower: [165, 247, 370],
   weaken: [294, 196, 130], focus: [440, 659, 880], flow: [349, 523, 784], oath: [196, 294, 392, 587],
+  riposte: [410, 175], bulwark: [294, 440, 660],
+  parry: [425, 650, 850], tactics: [247, 392, 523],
+  pierce: [420, 245], brace: [202, 303, 404], reprieve: [330, 442, 662], recall: [392, 318, 560],
+  counterParry: [415, 523, 740],
 };
 const MAX_VOICES = 16;
 
@@ -100,6 +104,11 @@ export function createCombatAudio() {
     },
     impact(hit, current) {
       if (current.mode === 'instant') return;
+      if (current.effect.parried && hit.index === 0) {
+        play({ frequency: 1510, end: 870, length: .24, level: .26, waveform: 'triangle' });
+        play({ frequency: 3900, end: 1450, length: .15, level: .23, texture: 'bandpass' });
+        return;
+      }
       const base = hit.blocked ? 530 : (NOTES[current.plan.cardType]?.[1] ?? 135);
       play({ frequency: base * (1 + hit.index * .15), end: base * .47, length: hit.heavy ? .32 : .17, level: hit.heavy ? .32 : .23,
         waveform: hit.blocked ? 'triangle' : 'sine' });
